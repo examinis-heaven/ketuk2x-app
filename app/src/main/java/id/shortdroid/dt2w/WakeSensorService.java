@@ -1,5 +1,6 @@
 package id.shortdroid.dt2w;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -51,6 +52,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
     private Sensor accelSensor;
     private Sensor proxSensor;
     private PowerManager powerManager;
+    private KeyguardManager keyguardManager;
     private PowerManager.WakeLock cpuWakeLock;
 
     private boolean listening;
@@ -72,9 +74,19 @@ public class WakeSensorService extends Service implements SensorEventListener {
             String action = intent.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                 if (Prefs.isWakeEnabled(context) && !Prefs.isSoftOffMode(context)) {
-                    startListening();
+                    startListening(true);
+                } else {
+                    stopListening();
                 }
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                releaseCpuLock();
+                boolean locked = keyguardManager != null && keyguardManager.isKeyguardLocked();
+                if (locked && Prefs.isSleepEnabled(context) && !Prefs.isSoftOffMode(context)) {
+                    startListening(false);
+                } else {
+                    stopListening();
+                }
+            } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
                 stopListening();
             }
         }
@@ -102,6 +114,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         powerManager = (PowerManager) getSystemService(POWER_SERVICE);
+        keyguardManager = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
 
         int maxDist = ViewConfiguration.get(this).getScaledTouchSlop() * 3;
         maxDistSq = maxDist * maxDist;
@@ -119,6 +132,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
         IntentFilter screenFilter = new IntentFilter();
         screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
         screenFilter.addAction(Intent.ACTION_SCREEN_ON);
+        screenFilter.addAction(Intent.ACTION_USER_PRESENT);
         registerReceiver(screenReceiver, screenFilter);
 
         IntentFilter refreshFilter = new IntentFilter(Prefs.ACTION_REFRESH_OVERLAY);
@@ -131,7 +145,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
         refreshOverlays();
         if (powerManager != null && !powerManager.isInteractive()
                 && Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this)) {
-            startListening();
+            startListening(true);
         }
     }
 
@@ -348,15 +362,9 @@ public class WakeSensorService extends Service implements SensorEventListener {
         }
     }
 
-    private void startListening() {
-        if (listening || sensorManager == null || accelSensor == null) return;
-        listening = true;
-        prevInit = false;
-        pocketNear = false;
-        firstTapMs = 0L;
-        lastSpikeMs = 0L;
-
-        if (powerManager != null) {
+    private void startListening(boolean holdCpuLock) {
+        if (sensorManager == null || accelSensor == null) return;
+        if (holdCpuLock && powerManager != null) {
             if (cpuWakeLock == null) {
                 cpuWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Ketuk2x:Sensor");
                 cpuWakeLock.setReferenceCounted(false);
@@ -365,6 +373,12 @@ public class WakeSensorService extends Service implements SensorEventListener {
                 cpuWakeLock.acquire();
             }
         }
+        if (listening) return;
+        listening = true;
+        prevInit = false;
+        pocketNear = false;
+        firstTapMs = 0L;
+        lastSpikeMs = 0L;
 
         sensorManager.registerListener(this, accelSensor, ACCEL_DELAY_US);
         if (proxSensor != null && Prefs.isPocketGuard(this)) {
@@ -372,15 +386,18 @@ public class WakeSensorService extends Service implements SensorEventListener {
         }
     }
 
-    private void stopListening() {
-        if (!listening) return;
-        listening = false;
-        if (sensorManager != null) {
-            sensorManager.unregisterListener(this);
-        }
+    private void releaseCpuLock() {
         if (cpuWakeLock != null && cpuWakeLock.isHeld()) {
             cpuWakeLock.release();
         }
+    }
+
+    private void stopListening() {
+        if (listening && sensorManager != null) {
+            sensorManager.unregisterListener(this);
+        }
+        listening = false;
+        releaseCpuLock();
     }
 
     @Override
@@ -426,7 +443,18 @@ public class WakeSensorService extends Service implements SensorEventListener {
         if (firstTapMs > 0L && (now - firstTapMs) <= MAX_TAP_GAP_MS) {
             firstTapMs = 0L;
             lastWakeMs = now;
-            wakeScreen();
+            boolean screenOn = powerManager != null && powerManager.isInteractive();
+            if (!screenOn) {
+                if (Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this)) {
+                    wakeScreen();
+                }
+            } else if (keyguardManager != null && keyguardManager.isKeyguardLocked()) {
+                if (Prefs.isSleepEnabled(this)) {
+                    triggerSleep();
+                }
+            } else {
+                stopListening();
+            }
         } else {
             firstTapMs = now;
         }

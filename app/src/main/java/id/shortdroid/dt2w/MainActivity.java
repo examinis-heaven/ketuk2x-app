@@ -255,7 +255,7 @@ public class MainActivity extends Activity {
 
         // Footer
         TextView foot = new TextView(this);
-        foot.setText(Prefs.t("Ketuk2x v0.0.2 • Untuk uninstall, nonaktifkan Admin Perangkat terlebih dahulu.", "Ketuk2x v0.0.2 • To uninstall, disable Device Admin first in Settings."));
+        foot.setText(Prefs.t("Ketuk2x v0.0.3 • Untuk uninstall, nonaktifkan Admin Perangkat terlebih dahulu.", "Ketuk2x v0.0.3 • To uninstall, disable Device Admin first in Settings."));
         foot.setTextColor(0xFF475569);
         foot.setTextSize(11);
         foot.setGravity(Gravity.CENTER);
