@@ -346,15 +346,16 @@ public class MainActivity extends Activity {
     }
 
     private void rebuildZones() {
+        int[] vals = {Prefs.ZONE_LEFT, Prefs.ZONE_RIGHT};
         String[] labels = Prefs.isId()
-                ? new String[]{"Tengah Atas", "Tepi Kanan", "Tepi Kiri"}
-                : new String[]{"Top Center", "Right Edge", "Left Edge"};
+                ? new String[]{"Tepi Kiri", "Tepi Kanan"}
+                : new String[]{"Left Edge", "Right Edge"};
         int sz = Prefs.getTapZone(this);
         int vz = Prefs.getVolumeZone(this);
 
         zoneRow.removeAllViews();
-        for (int i = 0; i < 3; i++) {
-            final int val = i;
+        for (int i = 0; i < 2; i++) {
+            final int val = vals[i];
             zoneRow.addView(pill(labels[i], sz == val, 0xFF38BDF8, () -> {
                 if (Prefs.getVolumeZone(this) == val) Prefs.setVolumeZone(this, sz);
                 Prefs.setTapZone(this, val);
@@ -364,8 +365,8 @@ public class MainActivity extends Activity {
         }
 
         volRow.removeAllViews();
-        for (int i = 0; i < 3; i++) {
-            final int val = i;
+        for (int i = 0; i < 2; i++) {
+            final int val = vals[i];
             volRow.addView(pill(labels[i], vz == val, 0xFF34D399, () -> {
                 if (Prefs.getTapZone(this) == val) Prefs.setTapZone(this, vz);
                 Prefs.setVolumeZone(this, val);
@@ -690,9 +691,7 @@ public class MainActivity extends Activity {
         private void drawZone(Canvas c, float w, float h, float d, int zone, int color) {
             int alpha = (int) (glow * 235);
             paint.setColor((color & 0x00FFFFFF) | (alpha << 24));
-            if (zone == Prefs.ZONE_TOP) {
-                rect.set(w * 0.26f, 4f * d, w * 0.74f, 10f * d);
-            } else if (zone == Prefs.ZONE_RIGHT) {
+            if (zone == Prefs.ZONE_RIGHT) {
                 rect.set(w - 9f * d, h * 0.30f, w - 4f * d, h * 0.70f);
             } else {
                 rect.set(4f * d, h * 0.30f, 9f * d, h * 0.70f);

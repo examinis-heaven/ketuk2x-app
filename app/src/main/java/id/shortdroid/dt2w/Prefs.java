@@ -8,7 +8,6 @@ public final class Prefs {
     public static final String ACTION_REFRESH_OVERLAY = "id.shortdroid.dt2w.REFRESH_OVERLAY";
     private static final String NAME = "dt2w_prefs";
 
-    public static final int ZONE_TOP = 0;
     public static final int ZONE_RIGHT = 1;
     public static final int ZONE_LEFT = 2;
 
@@ -45,11 +44,12 @@ public final class Prefs {
     }
 
     public static int getTapZone(Context c) {
-        return sp(c).getInt("tap_zone", ZONE_TOP);
+        int z = sp(c).getInt("tap_zone", ZONE_LEFT);
+        return z == ZONE_RIGHT ? ZONE_RIGHT : ZONE_LEFT;
     }
 
     public static void setTapZone(Context c, int v) {
-        sp(c).edit().putInt("tap_zone", v).apply();
+        sp(c).edit().putInt("tap_zone", v == ZONE_RIGHT ? ZONE_RIGHT : ZONE_LEFT).apply();
     }
 
     public static int getSensitivity(Context c) {
@@ -77,11 +77,12 @@ public final class Prefs {
     }
 
     public static int getVolumeZone(Context c) {
-        return sp(c).getInt("vol_zone", ZONE_RIGHT);
+        int z = sp(c).getInt("vol_zone", ZONE_RIGHT);
+        return z == ZONE_LEFT ? ZONE_LEFT : ZONE_RIGHT;
     }
 
     public static void setVolumeZone(Context c, int v) {
-        sp(c).edit().putInt("vol_zone", v).apply();
+        sp(c).edit().putInt("vol_zone", v == ZONE_LEFT ? ZONE_LEFT : ZONE_RIGHT).apply();
     }
 
     public static boolean isId() {

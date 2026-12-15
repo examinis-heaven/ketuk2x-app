@@ -270,20 +270,9 @@ public class WakeSensorService extends Service implements SensorEventListener {
         });
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
-        int width;
-        int height;
-        int gravity;
-
-        if (zone == Prefs.ZONE_RIGHT || zone == Prefs.ZONE_LEFT) {
-            width = dp(26);
-            height = (int) (dm.heightPixels * 0.38f);
-            gravity = (zone == Prefs.ZONE_RIGHT ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL;
-        } else {
-            // Centered top strip leaves left & right status bar edges free for native notification pull-down
-            width = (int) (dm.widthPixels * 0.48f);
-            height = Math.max(getStatusBarHeight(), dp(32));
-            gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        }
+        int width = dp(26);
+        int height = (int) (dm.heightPixels * 0.38f);
+        int gravity = (zone == Prefs.ZONE_RIGHT ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL;
 
         int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -466,11 +455,6 @@ public class WakeSensorService extends Service implements SensorEventListener {
             );
             wl.acquire(2000L);
         }
-    }
-
-    private int getStatusBarHeight() {
-        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
-        return id > 0 ? getResources().getDimensionPixelSize(id) : dp(32);
     }
 
     private int dp(int v) {
