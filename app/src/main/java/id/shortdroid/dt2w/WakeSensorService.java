@@ -24,7 +24,6 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -276,13 +275,13 @@ public class WakeSensorService extends Service implements SensorEventListener {
         int gravity;
 
         if (zone == Prefs.ZONE_RIGHT || zone == Prefs.ZONE_LEFT) {
-            width = dp(20);
-            height = (int) (dm.heightPixels * 0.36f);
+            width = dp(26);
+            height = (int) (dm.heightPixels * 0.38f);
             gravity = (zone == Prefs.ZONE_RIGHT ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL;
         } else {
             // Centered top strip leaves left & right status bar edges free for native notification pull-down
-            width = (int) (dm.widthPixels * 0.44f);
-            height = dp(30);
+            width = (int) (dm.widthPixels * 0.48f);
+            height = Math.max(getStatusBarHeight(), dp(32));
             gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         }
 
@@ -306,12 +305,14 @@ public class WakeSensorService extends Service implements SensorEventListener {
             lp.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            lp.setFitInsetsTypes(0);
+        }
 
         try {
             windowManager.addView(v, lp);
             return v;
-        } catch (RuntimeException e) {
-            Log.w("Ketuk2x", "Overlay add failed: " + e.getMessage());
+        } catch (RuntimeException ignored) {
             return null;
         }
     }
@@ -380,7 +381,6 @@ public class WakeSensorService extends Service implements SensorEventListener {
         if (proxSensor != null && Prefs.isPocketGuard(this)) {
             sensorManager.registerListener(this, proxSensor, SensorManager.SENSOR_DELAY_NORMAL);
         }
-        Log.i("Ketuk2x", "Sensor listening started (200Hz, th=" + Prefs.getWakeThreshold(this) + ")");
     }
 
     private void stopListening() {
@@ -437,7 +437,6 @@ public class WakeSensorService extends Service implements SensorEventListener {
         if (firstTapMs > 0L && (now - firstTapMs) <= MAX_TAP_GAP_MS) {
             firstTapMs = 0L;
             lastWakeMs = now;
-            Log.i("Ketuk2x", "Double-tap detected! impulse=" + impulse + " -> waking screen");
             wakeScreen();
         } else {
             firstTapMs = now;
@@ -456,8 +455,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
                     | Intent.FLAG_ACTIVITY_NO_ANIMATION
                     | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
             startActivity(i);
-        } catch (RuntimeException e) {
-            Log.w("Ketuk2x", "WakeActivity start failed: " + e.getMessage());
+        } catch (RuntimeException ignored) {
         }
         if (powerManager != null) {
             PowerManager.WakeLock wl = powerManager.newWakeLock(
@@ -468,6 +466,11 @@ public class WakeSensorService extends Service implements SensorEventListener {
             );
             wl.acquire(2000L);
         }
+    }
+
+    private int getStatusBarHeight() {
+        int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id > 0 ? getResources().getDimensionPixelSize(id) : dp(32);
     }
 
     private int dp(int v) {

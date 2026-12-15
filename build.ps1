@@ -48,10 +48,12 @@ $JavaFiles = @(
 & javac --release 11 -g:none -classpath $AndroidJar -d $ObjDir $JavaFiles
 if ($LASTEXITCODE -ne 0) { throw "javac failed" }
 
-Write-Host "[4/6] Converting bytecode to DEX with d8 (--release)..."
+Write-Host "[4/6] Shrinking & converting bytecode to DEX with R8 (--release)..."
 $ClassFiles = Get-ChildItem -Path $ObjDir -Recurse -Filter "*.class" | ForEach-Object { $_.FullName }
-& $D8 --release --min-api 24 --lib $AndroidJar --output $DexDir $ClassFiles
-if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
+$R8Jar = Join-Path $BuildTools "lib\d8.jar"
+$PgConf = Join-Path $Root "proguard-rules.pro"
+& java -cp $R8Jar com.android.tools.r8.R8 --release --min-api 24 --lib $AndroidJar --pg-conf $PgConf --output $DexDir $ClassFiles
+if ($LASTEXITCODE -ne 0) { throw "R8 failed" }
 
 Write-Host "[5/6] Packaging classes.dex into APK..."
 $ClassesDex = Join-Path $DexDir "classes.dex"
@@ -94,9 +96,9 @@ $FinalApk = Join-Path $OutDir "Ketuk2x-v0.0.2.apk"
     --ks-pass pass:android `
     --key-pass pass:android `
     --ks-key-alias ketuk2x `
-    --v1-signing-enabled true `
+    --v1-signing-enabled false `
     --v2-signing-enabled true `
-    --v3-signing-enabled true `
+    --v3-signing-enabled false `
     --out $FinalApk `
     $AlignedApk
 if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }

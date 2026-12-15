@@ -1,11 +1,17 @@
 package id.shortdroid.dt2w;
 
 import android.Manifest;
+import android.animation.LayoutTransition;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -13,8 +19,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
-import android.widget.Button;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -22,22 +31,24 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    private static final int REQ_NOTIF = 201;
-
-    private boolean updatingUi;
-    private TextView tvOverlayStatus;
-    private TextView tvAdminStatus;
-    private TextView tvServiceStatus;
-    private Button btnOverlayPerm;
-    private Button btnAdminPerm;
+    private boolean updating;
+    private PulseView pulseView;
+    private ZonePreview zonePreview;
+    private TextView tvBadge;
+    private LinearLayout permCard;
+    private TextView tvOverlayRow;
+    private TextView tvAdminRow;
+    private TextView btnOverlay;
+    private TextView btnAdmin;
     private Switch swSleep;
-    private Switch swVolume;
+    private Switch swVol;
     private Switch swWake;
     private Switch swPocket;
-    private LinearLayout modeRow;
     private LinearLayout zoneRow;
-    private LinearLayout volZoneRow;
+    private LinearLayout volRow;
+    private LinearLayout modeRow;
     private LinearLayout sensRow;
+    private LinearLayout sensBox;
     private TextView tvModeNote;
 
     @Override
@@ -55,159 +66,228 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xFF0F172A);
+        scroll.setBackgroundColor(0xFF090E1A);
         scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(18), dp(22), dp(18), dp(28));
+        root.setPadding(dp(16), dp(20), dp(16), dp(28));
+        LayoutTransition lt = new LayoutTransition();
+        lt.enableTransitionType(LayoutTransition.CHANGING);
+        lt.setDuration(240);
+        root.setLayoutTransition(lt);
         scroll.addView(root);
 
-        // Header
+        // 1. Animated Hero Card
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable heroBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{0xFF0F2544, 0xFF121A2E});
+        heroBg.setCornerRadius(dp(20));
+        heroBg.setStroke(dp(1), 0xFF1E3A5F);
+        hero.setBackground(heroBg);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(-1, -2);
+        hlp.bottomMargin = dp(12);
+        hero.setLayoutParams(hlp);
+        root.addView(hero);
+
+        pulseView = new PulseView(this);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(52), dp(52));
+        plp.rightMargin = dp(14);
+        pulseView.setLayoutParams(plp);
+        pulseView.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            pulseView.burst();
+        });
+        hero.addView(pulseView);
+
+        LinearLayout heroCol = new LinearLayout(this);
+        heroCol.setOrientation(LinearLayout.VERTICAL);
+        heroCol.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        hero.addView(heroCol);
+
         TextView title = new TextView(this);
         title.setText("Ketuk2x");
         title.setTextColor(0xFFF8FAFC);
-        title.setTextSize(26);
+        title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
+        heroCol.addView(title);
 
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Bebas Aksesibilitas • Ramah Aplikasi Bank");
-        subtitle.setTextColor(0xFF38BDF8);
-        subtitle.setTextSize(13);
-        subtitle.setPadding(0, dp(2), 0, dp(16));
-        root.addView(subtitle);
+        TextView sub = new TextView(this);
+        sub.setText("Bebas Aksesibilitas • Ramah Bank");
+        sub.setTextColor(0xFF7DD3FC);
+        sub.setTextSize(12);
+        heroCol.addView(sub);
 
-        // Card 1: Status & Permissions
-        LinearLayout permCard = card();
+        tvBadge = new TextView(this);
+        tvBadge.setTextSize(11);
+        tvBadge.setTypeface(Typeface.DEFAULT_BOLD);
+        tvBadge.setPadding(dp(10), dp(5), dp(10), dp(5));
+        hero.addView(tvBadge);
+
+        // 2. Permissions Card (auto-hides smoothly when all granted)
+        permCard = card();
         root.addView(permCard);
+        permCard.addView(secTitle("Aktifkan Izin Cepat"));
+        tvOverlayRow = statusText();
+        permCard.addView(tvOverlayRow);
+        tvAdminRow = statusText();
+        permCard.addView(tvAdminRow);
 
-        permCard.addView(sectionTitle("Izin & Status (Tanpa Aksesibilitas)"));
-        tvOverlayStatus = statusLine();
-        permCard.addView(tvOverlayStatus);
-        tvAdminStatus = statusLine();
-        permCard.addView(tvAdminStatus);
-        tvServiceStatus = statusLine();
-        permCard.addView(tvServiceStatus);
-
-        btnOverlayPerm = primaryButton("Izinkan Tampil di Atas Aplikasi");
-        btnOverlayPerm.setOnClickListener(v -> {
-            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + getPackageName()));
-            startActivity(i);
-            Toast.makeText(this, "Aktifkan izin Tampil di atas aplikasi untuk Ketuk2x", Toast.LENGTH_LONG).show();
+        btnOverlay = actionBtn("Izinkan Tampil di Atas Aplikasi", true, () -> {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+            Toast.makeText(this, "Aktifkan izin untuk Ketuk2x", Toast.LENGTH_SHORT).show();
         });
-        permCard.addView(btnOverlayPerm);
+        permCard.addView(btnOverlay);
 
-        btnAdminPerm = secondaryButton("Aktifkan Izin Kunci Layar (Device Admin)");
-        btnAdminPerm.setOnClickListener(v -> {
+        btnAdmin = actionBtn("Aktifkan Izin Kunci Layar", false, () -> {
             Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
             i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, LockAdminReceiver.class));
             i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    "Digunakan hanya untuk mematikan layar saat ketuk 2x tanpa memerlukan Aksesibilitas.");
+                    "Hanya untuk mematikan layar tanpa Aksesibilitas.");
             startActivity(i);
         });
-        permCard.addView(btnAdminPerm);
+        permCard.addView(btnAdmin);
 
-        // Card 2: Double-tap Sleep
-        LinearLayout sleepCard = card();
-        root.addView(sleepCard);
+        // 3. Interactive Zone Preview + Sleep & Volume Controls
+        LinearLayout zoneCard = card();
+        root.addView(zoneCard);
 
-        swSleep = switchRow(sleepCard, "Ketuk 2x Matikan Layar", "Ketuk 2x di tengah atas atau tepi layar");
-        swSleep.setOnCheckedChangeListener((b, checked) -> {
-            if (updatingUi) return;
-            Prefs.setSleepEnabled(this, checked);
+        LinearLayout prevWrap = new LinearLayout(this);
+        prevWrap.setOrientation(LinearLayout.HORIZONTAL);
+        prevWrap.setGravity(Gravity.CENTER_VERTICAL);
+        prevWrap.setPadding(0, 0, 0, dp(10));
+        zoneCard.addView(prevWrap);
+
+        zonePreview = new ZonePreview(this);
+        LinearLayout.LayoutParams zlp = new LinearLayout.LayoutParams(dp(56), dp(96));
+        zlp.rightMargin = dp(14);
+        zonePreview.setLayoutParams(zlp);
+        prevWrap.addView(zonePreview);
+
+        LinearLayout legend = new LinearLayout(this);
+        legend.setOrientation(LinearLayout.VERTICAL);
+        legend.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        prevWrap.addView(legend);
+
+        legend.addView(secTitle("Peta Area Ketuk 2x"));
+        legend.addView(legendItem("■ Biru", "Area Matikan Layar", 0xFF38BDF8));
+        legend.addView(legendItem("■ Hijau", "Area Sakelar Volume", 0xFF34D399));
+        TextView hint = new TextView(this);
+        hint.setText("Ketuk area warna di layar untuk memicu aksi.");
+        hint.setTextColor(0xFF64748B);
+        hint.setTextSize(11);
+        hint.setPadding(0, dp(4), 0, 0);
+        legend.addView(hint);
+
+        zoneCard.addView(divider());
+
+        swSleep = switchRow(zoneCard, "Ketuk 2x Matikan Layar", "Kunci layar cepat tanpa tombol power");
+        swSleep.setOnCheckedChangeListener((b, c) -> {
+            if (updating) return;
+            Prefs.setSleepEnabled(this, c);
             syncService();
             refreshState();
         });
+        zoneRow = pillRow();
+        zoneCard.addView(zoneRow);
 
-        sleepCard.addView(smallLabel("Area ketuk matikan layar:"));
-        zoneRow = chipRow();
-        sleepCard.addView(zoneRow);
+        zoneCard.addView(divider());
 
-        // Card 3: Double-tap Volume
-        LinearLayout volCard = card();
-        root.addView(volCard);
-
-        swVolume = switchRow(volCard, "Ketuk 2x Sakelar Volume", "Munculkan panel volume tanpa menekan tombol fisik");
-        swVolume.setOnCheckedChangeListener((b, checked) -> {
-            if (updatingUi) return;
-            Prefs.setVolumeEnabled(this, checked);
+        swVol = switchRow(zoneCard, "Ketuk 2x Sakelar Volume", "Munculkan panel volume di tepi layar");
+        swVol.setOnCheckedChangeListener((b, c) -> {
+            if (updating) return;
+            Prefs.setVolumeEnabled(this, c);
             syncService();
             refreshState();
         });
+        volRow = pillRow();
+        zoneCard.addView(volRow);
 
-        volCard.addView(smallLabel("Area ketuk volume:"));
-        volZoneRow = chipRow();
-        volCard.addView(volZoneRow);
-
-        // Card 4: Double-tap Wake
+        // 4. Wake Card
         LinearLayout wakeCard = card();
         root.addView(wakeCard);
 
-        swWake = switchRow(wakeCard, "Ketuk 2x Nyalakan Layar", "Nyalakan layar saat mati tanpa tombol power");
-        swWake.setOnCheckedChangeListener((b, checked) -> {
-            if (updatingUi) return;
-            Prefs.setWakeEnabled(this, checked);
-            if (checked) {
-                requestNotifPermissionIfNeeded();
+        swWake = switchRow(wakeCard, "Ketuk 2x Nyalakan Layar", "Bangunkan HP saat layar mati");
+        swWake.setOnCheckedChangeListener((b, c) -> {
+            if (updating) return;
+            Prefs.setWakeEnabled(this, c);
+            if (c && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 201);
             }
             syncService();
             refreshState();
         });
 
-        wakeCard.addView(smallLabel("Mode nyalakan layar:"));
-        modeRow = chipRow();
+        modeRow = pillRow();
         wakeCard.addView(modeRow);
 
         tvModeNote = new TextView(this);
         tvModeNote.setTextColor(0xFF94A3B8);
         tvModeNote.setTextSize(12);
-        tvModeNote.setPadding(0, dp(8), 0, dp(6));
+        tvModeNote.setPadding(0, dp(8), 0, dp(2));
         wakeCard.addView(tvModeNote);
 
-        wakeCard.addView(smallLabel("Sensitivitas sensor ketuk:"));
-        sensRow = chipRow();
-        wakeCard.addView(sensRow);
+        sensBox = new LinearLayout(this);
+        sensBox.setOrientation(LinearLayout.VERTICAL);
+        wakeCard.addView(sensBox);
 
-        swPocket = switchRow(wakeCard, "Proteksi Saku (Proximity)", "Cegah layar menyala sendiri di dalam saku/tas");
-        swPocket.setOnCheckedChangeListener((b, checked) -> {
-            if (updatingUi) return;
-            Prefs.setPocketGuard(this, checked);
+        TextView sl = new TextView(this);
+        sl.setText("Sensitivitas sensor ketuk");
+        sl.setTextColor(0xFFCBD5E1);
+        sl.setTextSize(12);
+        sl.setPadding(0, dp(10), 0, dp(6));
+        sensBox.addView(sl);
+
+        sensRow = pillRow();
+        sensBox.addView(sensRow);
+
+        swPocket = switchRow(sensBox, "Proteksi Saku", "Cegah layar menyala di dalam saku/tas");
+        swPocket.setOnCheckedChangeListener((b, c) -> {
+            if (updating) return;
+            Prefs.setPocketGuard(this, c);
         });
 
-        // Tips card
-        LinearLayout tipCard = card();
-        root.addView(tipCard);
-        tipCard.addView(sectionTitle("Catatan Penting"));
-        TextView tip = new TextView(this);
-        tip.setText(
-                "• 100% bebas Aksesibilitas: aman dibuka bersamaan dengan aplikasi bank (BCA, Livin', BRImo, dll).\n"
-                        + "• Area Atas berada di tengah atas layar sehingga sisi kiri & kanan tetap bebas untuk tarik notifikasi.\n"
-                        + "• Jika suatu saat ingin uninstall, nonaktifkan izin Admin Perangkat terlebih dahulu."
-        );
-        tip.setTextColor(0xFFCBD5E1);
-        tip.setTextSize(12);
-        tip.setLineSpacing(dp(3), 1f);
-        tipCard.addView(tip);
+        // Footer
+        TextView foot = new TextView(this);
+        foot.setText("Ketuk2x v0.0.2 • Untuk uninstall, nonaktifkan Admin Perangkat terlebih dahulu.");
+        foot.setTextColor(0xFF475569);
+        foot.setTextSize(11);
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(0, dp(6), 0, 0);
+        root.addView(foot);
 
         setContentView(scroll);
+
+        // Staggered entrance animation
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View child = root.getChildAt(i);
+            child.setAlpha(0f);
+            child.setTranslationY(dp(18));
+            child.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(320)
+                    .setStartDelay(i * 55L)
+                    .setInterpolator(new DecelerateInterpolator())
+                    .start();
+        }
     }
 
     private void syncService() {
-        boolean needService = Prefs.isSleepEnabled(this)
-                || Prefs.isVolumeEnabled(this)
-                || Prefs.isWakeEnabled(this);
-        if (needService) {
+        boolean need = Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this) || Prefs.isWakeEnabled(this);
+        if (need) {
             if (!WakeSensorService.isRunning()) {
                 Intent svc = new Intent(this, WakeSensorService.class);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(svc);
-                } else {
-                    startService(svc);
-                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
+                else startService(svc);
             } else {
-                notifyOverlayRefresh();
+                notifyRefresh();
             }
         } else {
             stopService(new Intent(this, WakeSensorService.class));
@@ -218,120 +298,107 @@ public class MainActivity extends Activity {
         boolean overlayOk = Settings.canDrawOverlays(this);
         DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
         boolean adminOk = dpm != null && dpm.isAdminActive(new ComponentName(this, LockAdminReceiver.class));
-        boolean svcOn = WakeSensorService.isRunning();
         boolean softOff = Prefs.isSoftOffMode(this);
+        boolean ready = overlayOk && (adminOk || softOff);
 
-        tvOverlayStatus.setText(overlayOk
-                ? "● Tampil di Atas Aplikasi: AKTIF"
-                : "○ Tampil di Atas Aplikasi: BELUM DIIZINKAN");
-        tvOverlayStatus.setTextColor(overlayOk ? 0xFF4ADE80 : 0xFFFBBF24);
+        pulseView.setActive(ready && WakeSensorService.isRunning());
+        tvBadge.setText(ready ? "● AKTIF" : "● SETUP");
+        tvBadge.setTextColor(ready ? 0xFF34D399 : 0xFFFBBF24);
+        GradientDrawable bdg = new GradientDrawable();
+        bdg.setCornerRadius(dp(20));
+        bdg.setColor(ready ? 0x2234D399 : 0x22FBBF24);
+        tvBadge.setBackground(bdg);
 
-        tvAdminStatus.setText(adminOk
-                ? "● Izin Kunci Layar (Admin): AKTIF"
-                : (softOff ? "● Izin Kunci Layar: OPSIONAL (Mode Layar Hitam)" : "○ Izin Kunci Layar (Admin): BELUM AKTIF"));
-        tvAdminStatus.setTextColor(adminOk ? 0xFF4ADE80 : (softOff ? 0xFF38BDF8 : 0xFFFBBF24));
+        permCard.setVisibility(ready ? View.GONE : View.VISIBLE);
+        tvOverlayRow.setText(overlayOk ? "✓ Tampil di Atas Aplikasi aktif" : "• Tampil di Atas Aplikasi belum diizinkan");
+        tvOverlayRow.setTextColor(overlayOk ? 0xFF34D399 : 0xFFFBBF24);
+        tvAdminRow.setText(adminOk ? "✓ Kunci Layar (Admin) aktif" : "• Kunci Layar (Admin) belum aktif");
+        tvAdminRow.setTextColor(adminOk ? 0xFF34D399 : 0xFFFBBF24);
+        btnOverlay.setVisibility(overlayOk ? View.GONE : View.VISIBLE);
+        btnAdmin.setVisibility((adminOk || softOff) ? View.GONE : View.VISIBLE);
 
-        tvServiceStatus.setText(svcOn
-                ? "● Layanan Ketuk2x: BERJALAN"
-                : "○ Layanan Ketuk2x: NONAKTIF");
-        tvServiceStatus.setTextColor(svcOn ? 0xFF4ADE80 : 0xFF94A3B8);
-
-        btnOverlayPerm.setVisibility(overlayOk ? View.GONE : View.VISIBLE);
-        btnAdminPerm.setVisibility((adminOk || softOff) ? View.GONE : View.VISIBLE);
-
-        updatingUi = true;
+        updating = true;
         swSleep.setChecked(Prefs.isSleepEnabled(this));
-        swVolume.setChecked(Prefs.isVolumeEnabled(this));
+        swVol.setChecked(Prefs.isVolumeEnabled(this));
         swWake.setChecked(Prefs.isWakeEnabled(this));
         swPocket.setChecked(Prefs.isPocketGuard(this));
-        updatingUi = false;
+        updating = false;
 
-        rebuildZoneChips();
-        rebuildVolZoneChips();
-        rebuildModeChips();
-        rebuildSensChips();
+        rebuildZones();
+        rebuildModes();
+        rebuildSens();
 
+        sensBox.setVisibility((!softOff && Prefs.isWakeEnabled(this)) ? View.VISIBLE : View.GONE);
         tvModeNote.setText(softOff
-                ? "Layar dibuat hitam pekat (#000000) dengan kecerahan minimum. Sentuhan asli 2x di mana saja langsung menyalakan layar."
-                : "Layar mati penuh seperti tombol power. Sensor akselerometer 200Hz mendeteksi ketukan cepat 2x pada layar untuk membangunkan.");
+                ? "Layar hitam pekat (#000000) dengan kecerahan minimum. Sentuhan asli 2x langsung menyala."
+                : "Layar mati penuh. Sensor 200Hz mendeteksi ketukan cepat 2x pada kaca HP untuk menyalakan.");
+
+        zonePreview.update(
+                Prefs.isSleepEnabled(this), Prefs.getTapZone(this),
+                Prefs.isVolumeEnabled(this), Prefs.getVolumeZone(this)
+        );
     }
 
-    private void rebuildZoneChips() {
+    private void rebuildZones() {
+        String[] labels = {"Tengah Atas", "Tepi Kanan", "Tepi Kiri"};
+        int sz = Prefs.getTapZone(this);
+        int vz = Prefs.getVolumeZone(this);
+
         zoneRow.removeAllViews();
-        int cur = Prefs.getTapZone(this);
-        String[] labels = {"Tengah Atas", "Tepi Kanan", "Tepi Kiri"};
-        for (int i = 0; i < labels.length; i++) {
+        for (int i = 0; i < 3; i++) {
             final int val = i;
-            zoneRow.addView(chip(labels[i], cur == val, () -> {
-                if (Prefs.getVolumeZone(this) == val) {
-                    Prefs.setVolumeZone(this, cur);
-                }
+            zoneRow.addView(pill(labels[i], sz == val, 0xFF38BDF8, () -> {
+                if (Prefs.getVolumeZone(this) == val) Prefs.setVolumeZone(this, sz);
                 Prefs.setTapZone(this, val);
-                notifyOverlayRefresh();
-                rebuildZoneChips();
-                rebuildVolZoneChips();
+                notifyRefresh();
+                refreshState();
             }));
         }
-    }
 
-    private void rebuildVolZoneChips() {
-        volZoneRow.removeAllViews();
-        int cur = Prefs.getVolumeZone(this);
-        String[] labels = {"Tengah Atas", "Tepi Kanan", "Tepi Kiri"};
-        for (int i = 0; i < labels.length; i++) {
+        volRow.removeAllViews();
+        for (int i = 0; i < 3; i++) {
             final int val = i;
-            volZoneRow.addView(chip(labels[i], cur == val, () -> {
-                if (Prefs.getTapZone(this) == val) {
-                    Prefs.setTapZone(this, cur);
-                }
+            volRow.addView(pill(labels[i], vz == val, 0xFF34D399, () -> {
+                if (Prefs.getTapZone(this) == val) Prefs.setTapZone(this, vz);
                 Prefs.setVolumeZone(this, val);
-                notifyOverlayRefresh();
-                rebuildZoneChips();
-                rebuildVolZoneChips();
+                notifyRefresh();
+                refreshState();
             }));
         }
     }
 
-    private void rebuildModeChips() {
+    private void rebuildModes() {
         modeRow.removeAllViews();
-        boolean softOff = Prefs.isSoftOffMode(this);
-        modeRow.addView(chip("Sensor Ketuk", !softOff, () -> {
+        boolean soft = Prefs.isSoftOffMode(this);
+        modeRow.addView(pill("Sensor Ketuk", !soft, 0xFF38BDF8, () -> {
             Prefs.setSoftOffMode(this, false);
             syncService();
             refreshState();
         }));
-        modeRow.addView(chip("Layar Hitam", softOff, () -> {
+        modeRow.addView(pill("Layar Hitam", soft, 0xFF38BDF8, () -> {
             Prefs.setSoftOffMode(this, true);
             syncService();
             refreshState();
         }));
     }
 
-    private void rebuildSensChips() {
+    private void rebuildSens() {
         sensRow.removeAllViews();
         int cur = Prefs.getSensitivity(this);
         String[] labels = {"Rendah", "Sedang", "Tinggi"};
-        for (int i = 0; i < labels.length; i++) {
+        for (int i = 0; i < 3; i++) {
             final int val = i;
-            sensRow.addView(chip(labels[i], cur == val, () -> {
+            sensRow.addView(pill(labels[i], cur == val, 0xFF38BDF8, () -> {
                 Prefs.setSensitivity(this, val);
-                rebuildSensChips();
+                rebuildSens();
             }));
         }
     }
 
-    private void notifyOverlayRefresh() {
+    private void notifyRefresh() {
         Intent i = new Intent(Prefs.ACTION_REFRESH_OVERLAY);
         i.setPackage(getPackageName());
         sendBroadcast(i);
-    }
-
-    private void requestNotifPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
-            }
-        }
     }
 
     private LinearLayout card() {
@@ -339,134 +406,288 @@ public class MainActivity extends Activity {
         ll.setOrientation(LinearLayout.VERTICAL);
         ll.setPadding(dp(16), dp(14), dp(16), dp(14));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF1E293B);
-        bg.setCornerRadius(dp(14));
+        bg.setColor(0xFF121A2E);
+        bg.setCornerRadius(dp(18));
+        bg.setStroke(dp(1), 0xFF1E2B45);
         ll.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        LayoutTransition lt = new LayoutTransition();
+        lt.enableTransitionType(LayoutTransition.CHANGING);
+        lt.setDuration(200);
+        ll.setLayoutTransition(lt);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(12);
         ll.setLayoutParams(lp);
         return ll;
     }
 
-    private TextView sectionTitle(String text) {
+    private View divider() {
+        View v = new View(this);
+        v.setBackgroundColor(0xFF1E2B45);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+        lp.topMargin = dp(10);
+        lp.bottomMargin = dp(10);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private TextView secTitle(String text) {
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextColor(0xFFF1F5F9);
-        tv.setTextSize(15);
+        tv.setTextSize(14);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(0, 0, 0, dp(8));
+        tv.setPadding(0, 0, 0, dp(6));
         return tv;
     }
 
-    private TextView statusLine() {
+    private TextView statusText() {
         TextView tv = new TextView(this);
         tv.setTextSize(13);
-        tv.setPadding(0, dp(2), 0, dp(4));
+        tv.setPadding(0, dp(2), 0, dp(3));
         return tv;
     }
 
-    private TextView smallLabel(String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextColor(0xFFCBD5E1);
-        tv.setTextSize(12);
-        tv.setPadding(0, dp(10), 0, dp(6));
-        return tv;
+    private LinearLayout legendItem(String dot, String label, int color) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(2), 0, dp(2));
+        TextView a = new TextView(this);
+        a.setText(dot + "  ");
+        a.setTextColor(color);
+        a.setTextSize(12);
+        a.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView b = new TextView(this);
+        b.setText(label);
+        b.setTextColor(0xFFCBD5E1);
+        b.setTextSize(12);
+        row.addView(a);
+        row.addView(b);
+        return row;
     }
 
     private Switch switchRow(LinearLayout parent, String title, String desc) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(4), 0, dp(4));
+        row.setPadding(0, dp(2), 0, dp(8));
 
-        LinearLayout textCol = new LinearLayout(this);
-        textCol.setOrientation(LinearLayout.VERTICAL);
-        textCol.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
 
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextColor(0xFFF8FAFC);
         t.setTextSize(15);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        textCol.addView(t);
+        col.addView(t);
 
         TextView d = new TextView(this);
         d.setText(desc);
         d.setTextColor(0xFF94A3B8);
         d.setTextSize(12);
-        textCol.addView(d);
+        col.addView(d);
 
         Switch sw = new Switch(this);
-        row.addView(textCol);
+        row.addView(col);
         row.addView(sw);
         parent.addView(row);
         return sw;
     }
 
-    private LinearLayout chipRow() {
+    private LinearLayout pillRow() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF0B1120);
+        bg.setCornerRadius(dp(12));
+        row.setBackground(bg);
         return row;
     }
 
-    private TextView chip(String label, boolean selected, Runnable onClick) {
+    private TextView pill(String label, boolean selected, int accent, Runnable action) {
         TextView tv = new TextView(this);
         tv.setText(label);
-        tv.setTextSize(13);
+        tv.setTextSize(12);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(10), dp(8), dp(10), dp(8));
-        tv.setTextColor(selected ? 0xFF0F172A : 0xFFE2E8F0);
+        tv.setPadding(dp(6), dp(9), dp(6), dp(9));
+        tv.setTextColor(selected ? 0xFF090E1A : 0xFF94A3B8);
         if (selected) tv.setTypeface(Typeface.DEFAULT_BOLD);
 
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(10));
-        bg.setColor(selected ? 0xFF38BDF8 : 0xFF334155);
+        bg.setCornerRadius(dp(9));
+        bg.setColor(selected ? accent : 0x00000000);
         tv.setBackground(bg);
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        lp.rightMargin = dp(6);
-        tv.setLayoutParams(lp);
-        tv.setOnClickListener(v -> onClick.run());
+        tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        attachBounce(tv, action);
         return tv;
     }
 
-    private Button primaryButton(String text) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(0xFF0F172A);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
+    private TextView actionBtn(String text, boolean primary, Runnable action) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextSize(13);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(primary ? 0xFF090E1A : 0xFFE2E8F0);
+        tv.setPadding(dp(14), dp(12), dp(14), dp(12));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF38BDF8);
-        bg.setCornerRadius(dp(10));
-        b.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(10);
-        b.setLayoutParams(lp);
-        return b;
+        bg.setCornerRadius(dp(12));
+        bg.setColor(primary ? 0xFF38BDF8 : 0xFF1E293B);
+        if (!primary) bg.setStroke(dp(1), 0xFF334155);
+        tv.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(8);
+        tv.setLayoutParams(lp);
+        attachBounce(tv, action);
+        return tv;
     }
 
-    private Button secondaryButton(String text) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextColor(0xFFE2E8F0);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF334155);
-        bg.setCornerRadius(dp(10));
-        b.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(8);
-        b.setLayoutParams(lp);
-        return b;
+    private void attachBounce(View v, Runnable action) {
+        v.setOnTouchListener((view, ev) -> {
+            int a = ev.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.95f).scaleY(0.95f).setDuration(90).start();
+            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                        .setInterpolator(new OvershootInterpolator(2f)).start();
+            }
+            return false;
+        });
+        v.setOnClickListener(view -> {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            action.run();
+        });
     }
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    // Compact animated pulse icon for Hero Card
+    private static final class PulseView extends View {
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint core = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final ValueAnimator anim;
+        private float phase;
+        private int accent = 0xFF38BDF8;
+
+        PulseView(Context c) {
+            super(c);
+            ring.setStyle(Paint.Style.STROKE);
+            ring.setStrokeWidth(c.getResources().getDisplayMetrics().density * 2.2f);
+            anim = ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(1800);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.addUpdateListener(a -> {
+                phase = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            anim.start();
+        }
+
+        void setActive(boolean active) {
+            accent = active ? 0xFF38BDF8 : 0xFFFBBF24;
+            invalidate();
+        }
+
+        void burst() {
+            animate().scaleX(1.14f).scaleY(1.14f).setDuration(110).withEndAction(() ->
+                    animate().scaleX(1f).scaleY(1f).setDuration(220)
+                            .setInterpolator(new OvershootInterpolator(2f)).start()
+            ).start();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            anim.cancel();
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            float cx = getWidth() * 0.5f;
+            float cy = getHeight() * 0.5f;
+            float maxR = Math.min(cx, cy) * 0.92f;
+            float baseR = maxR * 0.34f;
+
+            for (int i = 0; i < 2; i++) {
+                float p = (phase + i * 0.5f) % 1f;
+                int alpha = (int) ((1f - p) * 180);
+                ring.setColor((accent & 0x00FFFFFF) | (alpha << 24));
+                canvas.drawCircle(cx, cy, baseR + p * (maxR - baseR), ring);
+            }
+            core.setColor(accent);
+            canvas.drawCircle(cx, cy, baseR, core);
+            core.setColor(0xFFFFFFFF);
+            canvas.drawCircle(cx, cy, baseR * 0.42f, core);
+        }
+    }
+
+    // Live mini phone silhouette highlighting active Sleep & Volume tap zones
+    private static final class ZonePreview extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private boolean sleepOn;
+        private int sleepZone;
+        private boolean volOn;
+        private int volZone;
+        private float glow = 1f;
+
+        ZonePreview(Context c) {
+            super(c);
+        }
+
+        void update(boolean sOn, int sZone, boolean vOn, int vZone) {
+            sleepOn = sOn;
+            sleepZone = sZone;
+            volOn = vOn;
+            volZone = vZone;
+            ValueAnimator a = ValueAnimator.ofFloat(0.35f, 1f);
+            a.setDuration(260);
+            a.addUpdateListener(v -> {
+                glow = (float) v.getAnimatedValue();
+                invalidate();
+            });
+            a.start();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float d = getResources().getDisplayMetrics().density;
+            float w = getWidth();
+            float h = getHeight();
+            float pad = 2f * d;
+
+            // Phone body
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF0B1120);
+            rect.set(pad, pad, w - pad, h - pad);
+            c.drawRoundRect(rect, 10f * d, 10f * d, paint);
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.5f * d);
+            paint.setColor(0xFF334155);
+            c.drawRoundRect(rect, 10f * d, 10f * d, paint);
+
+            paint.setStyle(Paint.Style.FILL);
+            if (sleepOn) drawZone(c, w, h, d, sleepZone, 0xFF38BDF8);
+            if (volOn) drawZone(c, w, h, d, volZone, 0xFF34D399);
+        }
+
+        private void drawZone(Canvas c, float w, float h, float d, int zone, int color) {
+            int alpha = (int) (glow * 235);
+            paint.setColor((color & 0x00FFFFFF) | (alpha << 24));
+            if (zone == Prefs.ZONE_TOP) {
+                rect.set(w * 0.26f, 4f * d, w * 0.74f, 10f * d);
+            } else if (zone == Prefs.ZONE_RIGHT) {
+                rect.set(w - 9f * d, h * 0.30f, w - 4f * d, h * 0.70f);
+            } else {
+                rect.set(4f * d, h * 0.30f, 9f * d, h * 0.70f);
+            }
+            c.drawRoundRect(rect, 3f * d, 3f * d, paint);
+        }
     }
 }
