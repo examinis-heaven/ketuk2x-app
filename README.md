@@ -1,6 +1,6 @@
 # Ketuk2x (`shortdroid`)
 
-**Aplikasi Android ultra-ringan (~28 KB) untuk ketuk cepat 2x mematikan layar, menyalakan layar, dan memunculkan sakelar volume — tanpa iklan, tanpa internet, tanpa library eksternal.**
+**Aplikasi Android ultra-ringan (~24,5 KB) untuk ketuk cepat 2x mematikan layar, menyalakan layar, dan memunculkan sakelar volume — 100% Bebas Aksesibilitas (aman bersama aplikasi bank), tanpa iklan, tanpa internet, tanpa library eksternal.**
 
 ---
 
@@ -11,19 +11,19 @@ Banyak pengguna HP Android — terutama HP keluaran lama, seri entry-level, atau
 - **Tidak ada fitur bawaan ketuk 2x** (*Double Tap to Wake / Sleep*), sehingga semua harus lewat tombol fisik.
 - **Ada fitur ketuk 2x, tapi cuma bisa mematikan layar** — saat layar sudah mati, diketuk berkali-kali tetap tidak mau menyala.
 - **Tombol power atau volume mulai keras / rusak**, atau ingin mengawetkan tombol fisik supaya tidak cepat jebol.
-- **Aplikasi sejenis di Play Store** sering berukuran belasan hingga puluhan MB, penuh iklan, berat di RAM, dan banyak yang gagal menyalakan layar di Android modern (Android 10–15) karena pembatasan sistem.
+- **Aplikasi sejenis di Play Store** sering berukuran belasan hingga puluhan MB, penuh iklan, berat di RAM, dan **mewajibkan Layanan Aksesibilitas** — akibatnya setiap kali mau buka aplikasi mobile banking (BCA, Livin' by Mandiri, BRImo, SeaBank, dll.) harus repot mematikan Aksesibilitas dulu.
 
-**Ketuk2x hadir sebagai solusi yang sederhana dan langsung bekerja:**
-Satu aplikasi kecil berukuran **~28 KB** (lebih kecil dari satu foto WhatsApp!) yang bisa mematikan layar, menyalakan layar saat HP mati, sekaligus memunculkan sakelar volume hanya dengan ketuk cepat 2x.
+**Ketuk2x `v0.0.2` hadir sebagai solusi yang bersih, ringan, dan bebas ribet:**
+Satu aplikasi berukuran **~24,5 KB** (lebih kecil dari satu stiker WhatsApp!) yang bekerja **100% tanpa `AccessibilityService`** sehingga aman dibuka berdampingan dengan aplikasi bank.
 
 ---
 
 ## Fitur Utama
 
-### 1. Ketuk 2x Matikan Layar
-- Strip transparan tipis di **Status Bar Atas** (default), **Tepi Kanan**, atau **Tepi Kiri**.
-- **Geser turun di status bar tetap membuka panel notifikasi** seperti biasa.
-- Mematikan layar dengan `GLOBAL_ACTION_LOCK_SCREEN` (Android 9+) sehingga **sidik jari & face unlock tetap berfungsi normal** (fallback `DeviceAdmin` untuk Android 7–8).
+### 1. Ketuk 2x Matikan Layar (Tanpa Aksesibilitas)
+- Strip transparan tipis di **Tengah Atas** (default — sisi kiri & kanan status bar tetap bebas untuk tarik notifikasi), **Tepi Kanan**, atau **Tepi Kiri**.
+- Menggunakan izin standar **Tampil di Atas Aplikasi Lain** (`SYSTEM_ALERT_WINDOW`) + **Device Admin (`force-lock`)** sehingga langsung mematikan layar tanpa memicu peringatan Aksesibilitas di aplikasi bank.
+- Tersedia juga **Mode Layar Hitam** jika ingin tanpa izin Device Admin sama sekali.
 
 ### 2. Ketuk 2x Nyalakan Layar (2 Mode)
 Kenapa HP tanpa fitur bawaan biasanya tidak bisa dinyalakan dengan ketukan? Karena saat layar mati total, sistem mematikan daya *touchscreen*. Ketuk2x menyediakan **2 solusi nyata**:
@@ -34,7 +34,7 @@ Kenapa HP tanpa fitur bawaan biasanya tidak bisa dinyalakan dengan ketukan? Kare
 | **Layar Hitam** | Layar ditutup warna hitam pekat (`#000000`) dengan kecerahan minimum. Sentuhan asli 2x di mana saja langsung menyalakan layar kembali. | Layar **AMOLED** atau pengguna yang ingin respons sentuhan kapasitif asli. |
 
 ### 3. Ketuk 2x Sakelar Volume
-- Ketuk cepat 2x di **Tepi Kanan** (dekat tombol volume fisik), **Tepi Kiri**, atau **Status Bar** untuk langsung memunculkan panel/sakelar volume bawaan Android.
+- Ketuk cepat 2x di **Tepi Kanan** (dekat tombol volume fisik), **Tepi Kiri**, atau **Tengah Atas** untuk langsung memunculkan panel/sakelar volume bawaan Android.
 - Area ketuk Volume dan Matikan Layar otomatis saling bertukar jika dipilih di posisi yang sama agar tidak pernah bentrok.
 
 ---
@@ -52,18 +52,18 @@ Kompatibel dengan **Android 7.0 (API 24)** hingga **Android 15 (API 35)**.
 
 ## Download & Cara Pasang
 
-1. Unduh file APK dari halaman [**Releases (`v0.0.1`)**](../../releases/latest).
-2. Install file `Ketuk2x-v0.0.1.apk` di HP Android Anda.
-3. Buka aplikasi **Ketuk2x** lalu tekan **Aktifkan Layanan Aksesibilitas**:
-   - **Android 10–12 / HiOS / MIUI**: pilih **Ketuk2x Matikan Layar** → aktifkan.
-   - **Samsung (Android 9+)**: buka **Layanan yang diinstal** (*Installed services*) → **Ketuk2x Matikan Layar** → aktifkan.
-   - **Android 13+**: jika tombol aksesibilitas terkunci (*Setelan dibatasi*), buka **Info Aplikasi Ketuk2x → ikon titik tiga (⋮) kanan atas → Izinkan setelan terbatas**, lalu aktifkan kembali.
+1. Unduh file APK terbaru dari halaman [**Releases (`v0.0.2`)**](../../releases/latest).
+2. Install file `Ketuk2x-v0.0.2.apk` di HP Android Anda.
+3. Buka aplikasi **Ketuk2x**, lalu aktifkan 2 izin standar (tanpa Aksesibilitas):
+   - Tekan **Izinkan Tampil di Atas Aplikasi** → aktifkan untuk **Ketuk2x**.
+   - Tekan **Aktifkan Izin Kunci Layar (Device Admin)** → aktifkan *(opsional jika memakai Mode Layar Hitam)*.
 4. Aktifkan sakelar **Ketuk 2x Nyalakan Layar** dan pilih mode **Sensor Ketuk** (atur sensitivitas ke **Sedang** atau **Tinggi** sesuai selera).
 5. *(Opsional namun disarankan)*: kecualikan **Ketuk2x** dari optimasi baterai HP agar sensor ketuk tetap responsif saat layar lama mati.
+6. *(Catatan uninstall)*: jika suatu saat ingin menghapus aplikasi, nonaktifkan izin **Admin Perangkat** terlebih dahulu di Pengaturan HP.
 
 ---
 
-## Kenapa Ukurannya Bisa ~28 KB?
+## Kenapa Ukurannya Bisa ~24,5 KB?
 
 - **100% Pure Java** + **Android Framework API** — tanpa AndroidX, tanpa Kotlin stdlib, tanpa Material Components, tanpa SDK iklan/analitik.
 - UI dibangun secara programatis dengan komponen native Android + ikon vektor XML (`< 500 byte`).
@@ -79,4 +79,4 @@ Pastikan **JDK 11+** dan **Android SDK** (`ANDROID_HOME` dengan `platforms/andro
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Hasil APK akan tersimpan di `dist/Ketuk2x-v0.0.1.apk`.
+Hasil APK akan tersimpan di `dist/Ketuk2x-v0.0.2.apk`.

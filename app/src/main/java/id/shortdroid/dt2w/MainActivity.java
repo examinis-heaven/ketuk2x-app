@@ -6,9 +6,9 @@ import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -25,9 +25,10 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIF = 201;
 
     private boolean updatingUi;
-    private TextView tvAccStatus;
-    private TextView tvWakeStatus;
-    private Button btnAccPerm;
+    private TextView tvOverlayStatus;
+    private TextView tvAdminStatus;
+    private TextView tvServiceStatus;
+    private Button btnOverlayPerm;
     private Button btnAdminPerm;
     private Switch swSleep;
     private Switch swVolume;
@@ -48,9 +49,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this) && !WakeSensorService.isRunning()) {
-            startWakeService();
-        }
+        syncService();
         refreshState();
     }
 
@@ -73,8 +72,8 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Ketuk cepat 2x untuk layar & sakelar volume");
-        subtitle.setTextColor(0xFF94A3B8);
+        subtitle.setText("Bebas Aksesibilitas • Ramah Aplikasi Bank");
+        subtitle.setTextColor(0xFF38BDF8);
         subtitle.setTextSize(13);
         subtitle.setPadding(0, dp(2), 0, dp(16));
         root.addView(subtitle);
@@ -83,76 +82,77 @@ public class MainActivity extends Activity {
         LinearLayout permCard = card();
         root.addView(permCard);
 
-        permCard.addView(sectionTitle("Status Layanan"));
-        tvAccStatus = statusLine();
-        permCard.addView(tvAccStatus);
-        tvWakeStatus = statusLine();
-        permCard.addView(tvWakeStatus);
+        permCard.addView(sectionTitle("Izin & Status (Tanpa Aksesibilitas)"));
+        tvOverlayStatus = statusLine();
+        permCard.addView(tvOverlayStatus);
+        tvAdminStatus = statusLine();
+        permCard.addView(tvAdminStatus);
+        tvServiceStatus = statusLine();
+        permCard.addView(tvServiceStatus);
 
-        btnAccPerm = primaryButton("Aktifkan Layanan Aksesibilitas");
-        btnAccPerm.setOnClickListener(v -> {
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            Toast.makeText(this, "Pilih 'Ketuk2x Matikan Layar' lalu aktifkan", Toast.LENGTH_LONG).show();
+        btnOverlayPerm = primaryButton("Izinkan Tampil di Atas Aplikasi");
+        btnOverlayPerm.setOnClickListener(v -> {
+            Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+            Toast.makeText(this, "Aktifkan izin Tampil di atas aplikasi untuk Ketuk2x", Toast.LENGTH_LONG).show();
         });
-        permCard.addView(btnAccPerm);
+        permCard.addView(btnOverlayPerm);
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            btnAdminPerm = secondaryButton("Aktifkan Izin Kunci Layar (Android 7/8)");
-            btnAdminPerm.setOnClickListener(v -> {
-                Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
-                i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, LockAdminReceiver.class));
-                i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Diperlukan untuk mematikan layar di Android 7/8.");
-                startActivity(i);
-            });
-            permCard.addView(btnAdminPerm);
-        }
+        btnAdminPerm = secondaryButton("Aktifkan Izin Kunci Layar (Device Admin)");
+        btnAdminPerm.setOnClickListener(v -> {
+            Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+            i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, LockAdminReceiver.class));
+            i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                    "Digunakan hanya untuk mematikan layar saat ketuk 2x tanpa memerlukan Aksesibilitas.");
+            startActivity(i);
+        });
+        permCard.addView(btnAdminPerm);
 
         // Card 2: Double-tap Sleep
         LinearLayout sleepCard = card();
         root.addView(sleepCard);
 
-        swSleep = switchRow(sleepCard, "Ketuk 2x Matikan Layar", "Ketuk 2x di area pilihan (geser turun tetap buka notifikasi)");
+        swSleep = switchRow(sleepCard, "Ketuk 2x Matikan Layar", "Ketuk 2x di tengah atas atau tepi layar");
         swSleep.setOnCheckedChangeListener((b, checked) -> {
             if (updatingUi) return;
             Prefs.setSleepEnabled(this, checked);
-            notifyOverlayRefresh();
+            syncService();
+            refreshState();
         });
 
         sleepCard.addView(smallLabel("Area ketuk matikan layar:"));
         zoneRow = chipRow();
         sleepCard.addView(zoneRow);
 
-        // Card 2b: Double-tap Volume
+        // Card 3: Double-tap Volume
         LinearLayout volCard = card();
         root.addView(volCard);
 
-        swVolume = switchRow(volCard, "Ketuk 2x Sakelar Volume", "Ketuk 2x cepat di area pilihan untuk memunculkan panel volume");
+        swVolume = switchRow(volCard, "Ketuk 2x Sakelar Volume", "Munculkan panel volume tanpa menekan tombol fisik");
         swVolume.setOnCheckedChangeListener((b, checked) -> {
             if (updatingUi) return;
             Prefs.setVolumeEnabled(this, checked);
-            notifyOverlayRefresh();
+            syncService();
+            refreshState();
         });
 
         volCard.addView(smallLabel("Area ketuk volume:"));
         volZoneRow = chipRow();
         volCard.addView(volZoneRow);
 
-        // Card 3: Double-tap Wake
+        // Card 4: Double-tap Wake
         LinearLayout wakeCard = card();
         root.addView(wakeCard);
 
-        swWake = switchRow(wakeCard, "Ketuk 2x Nyalakan Layar", "Nyalakan layar tanpa menekan tombol power");
+        swWake = switchRow(wakeCard, "Ketuk 2x Nyalakan Layar", "Nyalakan layar saat mati tanpa tombol power");
         swWake.setOnCheckedChangeListener((b, checked) -> {
             if (updatingUi) return;
             Prefs.setWakeEnabled(this, checked);
             if (checked) {
                 requestNotifPermissionIfNeeded();
-                if (!Prefs.isSoftOffMode(this)) {
-                    startWakeService();
-                }
-            } else {
-                stopWakeService();
             }
+            syncService();
             refreshState();
         });
 
@@ -182,9 +182,9 @@ public class MainActivity extends Activity {
         tipCard.addView(sectionTitle("Catatan Penting"));
         TextView tip = new TextView(this);
         tip.setText(
-                "• Android 13+: jika Aksesibilitas terkunci, buka Info Aplikasi > titik tiga kanan atas > Izinkan setelan terbatas.\n"
-                        + "• Mode Sensor Ketuk: layar benar-benar mati, ketuk cepat 2x agak mantap pada kaca layar untuk menyalakan.\n"
-                        + "• Mode Layar Hitam: cocok untuk layar AMOLED, ketuk 2x sentuhan asli di mana saja langsung menyala."
+                "• 100% bebas Aksesibilitas: aman dibuka bersamaan dengan aplikasi bank (BCA, Livin', BRImo, dll).\n"
+                        + "• Area Atas berada di tengah atas layar sehingga sisi kiri & kanan tetap bebas untuk tarik notifikasi.\n"
+                        + "• Jika suatu saat ingin uninstall, nonaktifkan izin Admin Perangkat terlebih dahulu."
         );
         tip.setTextColor(0xFFCBD5E1);
         tip.setTextSize(12);
@@ -194,33 +194,50 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
 
+    private void syncService() {
+        boolean needService = Prefs.isSleepEnabled(this)
+                || Prefs.isVolumeEnabled(this)
+                || Prefs.isWakeEnabled(this);
+        if (needService) {
+            if (!WakeSensorService.isRunning()) {
+                Intent svc = new Intent(this, WakeSensorService.class);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(svc);
+                } else {
+                    startService(svc);
+                }
+            } else {
+                notifyOverlayRefresh();
+            }
+        } else {
+            stopService(new Intent(this, WakeSensorService.class));
+        }
+    }
+
     private void refreshState() {
-        boolean accOn = TapAccessibilityService.isRunning();
-        boolean wakeOn = WakeSensorService.isRunning();
+        boolean overlayOk = Settings.canDrawOverlays(this);
+        DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        boolean adminOk = dpm != null && dpm.isAdminActive(new ComponentName(this, LockAdminReceiver.class));
+        boolean svcOn = WakeSensorService.isRunning();
         boolean softOff = Prefs.isSoftOffMode(this);
 
-        tvAccStatus.setText(accOn
-                ? "● Matikan Layar (Aksesibilitas): AKTIF"
-                : "○ Matikan Layar (Aksesibilitas): BELUM AKTIF");
-        tvAccStatus.setTextColor(accOn ? 0xFF4ADE80 : 0xFFFBBF24);
+        tvOverlayStatus.setText(overlayOk
+                ? "● Tampil di Atas Aplikasi: AKTIF"
+                : "○ Tampil di Atas Aplikasi: BELUM DIIZINKAN");
+        tvOverlayStatus.setTextColor(overlayOk ? 0xFF4ADE80 : 0xFFFBBF24);
 
-        if (softOff) {
-            tvWakeStatus.setText("● Nyalakan Layar: MODE LAYAR HITAM (AMOLED)");
-            tvWakeStatus.setTextColor(0xFF38BDF8);
-        } else {
-            tvWakeStatus.setText(wakeOn
-                    ? "● Nyalakan Layar (Sensor Ketuk): AKTIF"
-                    : "○ Nyalakan Layar (Sensor Ketuk): NONAKTIF");
-            tvWakeStatus.setTextColor(wakeOn ? 0xFF4ADE80 : 0xFF94A3B8);
-        }
+        tvAdminStatus.setText(adminOk
+                ? "● Izin Kunci Layar (Admin): AKTIF"
+                : (softOff ? "● Izin Kunci Layar: OPSIONAL (Mode Layar Hitam)" : "○ Izin Kunci Layar (Admin): BELUM AKTIF"));
+        tvAdminStatus.setTextColor(adminOk ? 0xFF4ADE80 : (softOff ? 0xFF38BDF8 : 0xFFFBBF24));
 
-        btnAccPerm.setVisibility(accOn ? View.GONE : View.VISIBLE);
+        tvServiceStatus.setText(svcOn
+                ? "● Layanan Ketuk2x: BERJALAN"
+                : "○ Layanan Ketuk2x: NONAKTIF");
+        tvServiceStatus.setTextColor(svcOn ? 0xFF4ADE80 : 0xFF94A3B8);
 
-        if (btnAdminPerm != null) {
-            DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
-            boolean adminActive = dpm != null && dpm.isAdminActive(new ComponentName(this, LockAdminReceiver.class));
-            btnAdminPerm.setVisibility(adminActive ? View.GONE : View.VISIBLE);
-        }
+        btnOverlayPerm.setVisibility(overlayOk ? View.GONE : View.VISIBLE);
+        btnAdminPerm.setVisibility((adminOk || softOff) ? View.GONE : View.VISIBLE);
 
         updatingUi = true;
         swSleep.setChecked(Prefs.isSleepEnabled(this));
@@ -236,13 +253,13 @@ public class MainActivity extends Activity {
 
         tvModeNote.setText(softOff
                 ? "Layar dibuat hitam pekat (#000000) dengan kecerahan minimum. Sentuhan asli 2x di mana saja langsung menyalakan layar."
-                : "Layar mati penuh seperti tombol power. Sensor akselerometer mendeteksi ketukan cepat 2x pada layar/bodi HP untuk membangunkan.");
+                : "Layar mati penuh seperti tombol power. Sensor akselerometer 200Hz mendeteksi ketukan cepat 2x pada layar untuk membangunkan.");
     }
 
     private void rebuildZoneChips() {
         zoneRow.removeAllViews();
         int cur = Prefs.getTapZone(this);
-        String[] labels = {"Status Bar", "Tepi Kanan", "Tepi Kiri"};
+        String[] labels = {"Tengah Atas", "Tepi Kanan", "Tepi Kiri"};
         for (int i = 0; i < labels.length; i++) {
             final int val = i;
             zoneRow.addView(chip(labels[i], cur == val, () -> {
@@ -260,7 +277,7 @@ public class MainActivity extends Activity {
     private void rebuildVolZoneChips() {
         volZoneRow.removeAllViews();
         int cur = Prefs.getVolumeZone(this);
-        String[] labels = {"Status Bar", "Tepi Kanan", "Tepi Kiri"};
+        String[] labels = {"Tengah Atas", "Tepi Kanan", "Tepi Kiri"};
         for (int i = 0; i < labels.length; i++) {
             final int val = i;
             volZoneRow.addView(chip(labels[i], cur == val, () -> {
@@ -280,14 +297,12 @@ public class MainActivity extends Activity {
         boolean softOff = Prefs.isSoftOffMode(this);
         modeRow.addView(chip("Sensor Ketuk", !softOff, () -> {
             Prefs.setSoftOffMode(this, false);
-            if (Prefs.isWakeEnabled(this)) {
-                startWakeService();
-            }
+            syncService();
             refreshState();
         }));
         modeRow.addView(chip("Layar Hitam", softOff, () -> {
             Prefs.setSoftOffMode(this, true);
-            stopWakeService();
+            syncService();
             refreshState();
         }));
     }
@@ -303,19 +318,6 @@ public class MainActivity extends Activity {
                 rebuildSensChips();
             }));
         }
-    }
-
-    private void startWakeService() {
-        Intent svc = new Intent(this, WakeSensorService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(svc);
-        } else {
-            startService(svc);
-        }
-    }
-
-    private void stopWakeService() {
-        stopService(new Intent(this, WakeSensorService.class));
     }
 
     private void notifyOverlayRefresh() {
@@ -414,7 +416,7 @@ public class MainActivity extends Activity {
         tv.setText(label);
         tv.setTextSize(13);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(12), dp(8), dp(12), dp(8));
+        tv.setPadding(dp(10), dp(8), dp(10), dp(8));
         tv.setTextColor(selected ? 0xFF0F172A : 0xFFE2E8F0);
         if (selected) tv.setTypeface(Typeface.DEFAULT_BOLD);
 
