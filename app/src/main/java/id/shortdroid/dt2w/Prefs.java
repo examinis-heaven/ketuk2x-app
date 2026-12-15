@@ -28,7 +28,7 @@ public final class Prefs {
     }
 
     public static boolean isWakeEnabled(Context c) {
-        return sp(c).getBoolean("wake_on", false);
+        return sp(c).getBoolean("wake_on", true);
     }
 
     public static void setWakeEnabled(Context c, boolean v) {
