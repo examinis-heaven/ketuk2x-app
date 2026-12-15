@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
         heroCol.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Bebas Aksesibilitas • Ramah Bank");
+        sub.setText(Prefs.t("Bebas Aksesibilitas • Ramah Bank", "No Accessibility • Bank-App Safe"));
         sub.setTextColor(0xFF7DD3FC);
         sub.setTextSize(12);
         heroCol.addView(sub);
@@ -131,24 +131,24 @@ public class MainActivity extends Activity {
         // 2. Permissions Card (auto-hides smoothly when all granted)
         permCard = card();
         root.addView(permCard);
-        permCard.addView(secTitle("Aktifkan Izin Cepat"));
+        permCard.addView(secTitle(Prefs.t("Aktifkan Izin Cepat", "Quick Permission Setup")));
         tvOverlayRow = statusText();
         permCard.addView(tvOverlayRow);
         tvAdminRow = statusText();
         permCard.addView(tvAdminRow);
 
-        btnOverlay = actionBtn("Izinkan Tampil di Atas Aplikasi", true, () -> {
+        btnOverlay = actionBtn(Prefs.t("Izinkan Tampil di Atas Aplikasi", "Allow Display Over Other Apps"), true, () -> {
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())));
-            Toast.makeText(this, "Aktifkan izin untuk Ketuk2x", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Prefs.t("Aktifkan izin untuk Ketuk2x", "Enable overlay permission for Ketuk2x"), Toast.LENGTH_SHORT).show();
         });
         permCard.addView(btnOverlay);
 
-        btnAdmin = actionBtn("Aktifkan Izin Kunci Layar", false, () -> {
+        btnAdmin = actionBtn(Prefs.t("Aktifkan Izin Kunci Layar", "Enable Screen Lock (Device Admin)"), false, () -> {
             Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
             i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, LockAdminReceiver.class));
             i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                    "Hanya untuk mematikan layar tanpa Aksesibilitas.");
+                    Prefs.t("Hanya untuk mematikan layar tanpa Aksesibilitas.", "Used only to lock the screen without Accessibility."));
             startActivity(i);
         });
         permCard.addView(btnAdmin);
@@ -174,11 +174,11 @@ public class MainActivity extends Activity {
         legend.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
         prevWrap.addView(legend);
 
-        legend.addView(secTitle("Peta Area Ketuk 2x"));
-        legend.addView(legendItem("■ Biru", "Area Matikan Layar", 0xFF38BDF8));
-        legend.addView(legendItem("■ Hijau", "Area Sakelar Volume", 0xFF34D399));
+        legend.addView(secTitle(Prefs.t("Peta Area Ketuk 2x", "Double-Tap Zone Map")));
+        legend.addView(legendItem(Prefs.t("■ Biru", "■ Blue"), Prefs.t("Area Matikan Layar", "Screen Off Zone"), 0xFF38BDF8));
+        legend.addView(legendItem(Prefs.t("■ Hijau", "■ Green"), Prefs.t("Area Sakelar Volume", "Volume Panel Zone"), 0xFF34D399));
         TextView hint = new TextView(this);
-        hint.setText("Ketuk area warna di layar untuk memicu aksi.");
+        hint.setText(Prefs.t("Ketuk area warna di layar untuk memicu aksi.", "Double-tap the highlighted edges to trigger."));
         hint.setTextColor(0xFF64748B);
         hint.setTextSize(11);
         hint.setPadding(0, dp(4), 0, 0);
@@ -186,7 +186,7 @@ public class MainActivity extends Activity {
 
         zoneCard.addView(divider());
 
-        swSleep = switchRow(zoneCard, "Ketuk 2x Matikan Layar", "Kunci layar cepat tanpa tombol power");
+        swSleep = switchRow(zoneCard, Prefs.t("Ketuk 2x Matikan Layar", "Double-Tap Screen Off"), Prefs.t("Kunci layar cepat tanpa tombol power", "Lock screen without power button"));
         swSleep.setOnCheckedChangeListener((b, c) -> {
             if (updating) return;
             Prefs.setSleepEnabled(this, c);
@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
 
         zoneCard.addView(divider());
 
-        swVol = switchRow(zoneCard, "Ketuk 2x Sakelar Volume", "Munculkan panel volume di tepi layar");
+        swVol = switchRow(zoneCard, Prefs.t("Ketuk 2x Sakelar Volume", "Double-Tap Volume Panel"), Prefs.t("Munculkan panel volume di tepi layar", "Show volume slider from screen edge"));
         swVol.setOnCheckedChangeListener((b, c) -> {
             if (updating) return;
             Prefs.setVolumeEnabled(this, c);
@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
         LinearLayout wakeCard = card();
         root.addView(wakeCard);
 
-        swWake = switchRow(wakeCard, "Ketuk 2x Nyalakan Layar", "Bangunkan HP saat layar mati");
+        swWake = switchRow(wakeCard, Prefs.t("Ketuk 2x Nyalakan Layar", "Double-Tap Wake Screen"), Prefs.t("Bangunkan HP saat layar mati", "Wake screen without power button"));
         swWake.setOnCheckedChangeListener((b, c) -> {
             if (updating) return;
             Prefs.setWakeEnabled(this, c);
@@ -238,7 +238,7 @@ public class MainActivity extends Activity {
         wakeCard.addView(sensBox);
 
         TextView sl = new TextView(this);
-        sl.setText("Sensitivitas sensor ketuk");
+        sl.setText(Prefs.t("Sensitivitas sensor ketuk", "Tap sensor sensitivity"));
         sl.setTextColor(0xFFCBD5E1);
         sl.setTextSize(12);
         sl.setPadding(0, dp(10), 0, dp(6));
@@ -247,7 +247,7 @@ public class MainActivity extends Activity {
         sensRow = pillRow();
         sensBox.addView(sensRow);
 
-        swPocket = switchRow(sensBox, "Proteksi Saku", "Cegah layar menyala di dalam saku/tas");
+        swPocket = switchRow(sensBox, Prefs.t("Proteksi Saku", "Pocket Guard"), Prefs.t("Cegah layar menyala di dalam saku/tas", "Prevent accidental wakes in pocket/bag"));
         swPocket.setOnCheckedChangeListener((b, c) -> {
             if (updating) return;
             Prefs.setPocketGuard(this, c);
@@ -255,7 +255,7 @@ public class MainActivity extends Activity {
 
         // Footer
         TextView foot = new TextView(this);
-        foot.setText("Ketuk2x v0.0.2 • Untuk uninstall, nonaktifkan Admin Perangkat terlebih dahulu.");
+        foot.setText(Prefs.t("Ketuk2x v0.0.2 • Untuk uninstall, nonaktifkan Admin Perangkat terlebih dahulu.", "Ketuk2x v0.0.2 • To uninstall, disable Device Admin first in Settings."));
         foot.setTextColor(0xFF475569);
         foot.setTextSize(11);
         foot.setGravity(Gravity.CENTER);
@@ -302,7 +302,7 @@ public class MainActivity extends Activity {
         boolean ready = overlayOk && (adminOk || softOff);
 
         pulseView.setActive(ready && WakeSensorService.isRunning());
-        tvBadge.setText(ready ? "● AKTIF" : "● SETUP");
+        tvBadge.setText(ready ? Prefs.t("● AKTIF", "● ACTIVE") : "● SETUP");
         tvBadge.setTextColor(ready ? 0xFF34D399 : 0xFFFBBF24);
         GradientDrawable bdg = new GradientDrawable();
         bdg.setCornerRadius(dp(20));
@@ -310,9 +310,13 @@ public class MainActivity extends Activity {
         tvBadge.setBackground(bdg);
 
         permCard.setVisibility(ready ? View.GONE : View.VISIBLE);
-        tvOverlayRow.setText(overlayOk ? "✓ Tampil di Atas Aplikasi aktif" : "• Tampil di Atas Aplikasi belum diizinkan");
+        tvOverlayRow.setText(overlayOk
+                ? Prefs.t("✓ Tampil di Atas Aplikasi aktif", "✓ Display over apps enabled")
+                : Prefs.t("• Tampil di Atas Aplikasi belum diizinkan", "• Display over apps not allowed"));
         tvOverlayRow.setTextColor(overlayOk ? 0xFF34D399 : 0xFFFBBF24);
-        tvAdminRow.setText(adminOk ? "✓ Kunci Layar (Admin) aktif" : "• Kunci Layar (Admin) belum aktif");
+        tvAdminRow.setText(adminOk
+                ? Prefs.t("✓ Kunci Layar (Admin) aktif", "✓ Screen Lock (Admin) enabled")
+                : Prefs.t("• Kunci Layar (Admin) belum aktif", "• Screen Lock (Admin) not enabled"));
         tvAdminRow.setTextColor(adminOk ? 0xFF34D399 : 0xFFFBBF24);
         btnOverlay.setVisibility(overlayOk ? View.GONE : View.VISIBLE);
         btnAdmin.setVisibility((adminOk || softOff) ? View.GONE : View.VISIBLE);
@@ -330,8 +334,10 @@ public class MainActivity extends Activity {
 
         sensBox.setVisibility((!softOff && Prefs.isWakeEnabled(this)) ? View.VISIBLE : View.GONE);
         tvModeNote.setText(softOff
-                ? "Layar hitam pekat (#000000) dengan kecerahan minimum. Sentuhan asli 2x langsung menyala."
-                : "Layar mati penuh. Sensor 200Hz mendeteksi ketukan cepat 2x pada kaca HP untuk menyalakan.");
+                ? Prefs.t("Layar hitam pekat (#000000) dengan kecerahan minimum. Sentuhan asli 2x langsung menyala.",
+                        "Pure black screen (#000000) at min brightness. Native double-tap wakes instantly.")
+                : Prefs.t("Layar mati penuh. Sensor 200Hz mendeteksi ketukan cepat 2x pada kaca HP untuk menyalakan.",
+                        "Full screen off. 200Hz sensor detects quick double-taps on glass to wake."));
 
         zonePreview.update(
                 Prefs.isSleepEnabled(this), Prefs.getTapZone(this),
@@ -340,7 +346,9 @@ public class MainActivity extends Activity {
     }
 
     private void rebuildZones() {
-        String[] labels = {"Tengah Atas", "Tepi Kanan", "Tepi Kiri"};
+        String[] labels = Prefs.isId()
+                ? new String[]{"Tengah Atas", "Tepi Kanan", "Tepi Kiri"}
+                : new String[]{"Top Center", "Right Edge", "Left Edge"};
         int sz = Prefs.getTapZone(this);
         int vz = Prefs.getVolumeZone(this);
 
@@ -370,12 +378,12 @@ public class MainActivity extends Activity {
     private void rebuildModes() {
         modeRow.removeAllViews();
         boolean soft = Prefs.isSoftOffMode(this);
-        modeRow.addView(pill("Sensor Ketuk", !soft, 0xFF38BDF8, () -> {
+        modeRow.addView(pill(Prefs.t("Sensor Ketuk", "Tap Sensor"), !soft, 0xFF38BDF8, () -> {
             Prefs.setSoftOffMode(this, false);
             syncService();
             refreshState();
         }));
-        modeRow.addView(pill("Layar Hitam", soft, 0xFF38BDF8, () -> {
+        modeRow.addView(pill(Prefs.t("Layar Hitam", "Black Screen"), soft, 0xFF38BDF8, () -> {
             Prefs.setSoftOffMode(this, true);
             syncService();
             refreshState();
@@ -385,7 +393,9 @@ public class MainActivity extends Activity {
     private void rebuildSens() {
         sensRow.removeAllViews();
         int cur = Prefs.getSensitivity(this);
-        String[] labels = {"Rendah", "Sedang", "Tinggi"};
+        String[] labels = Prefs.isId()
+                ? new String[]{"Rendah", "Sedang", "Tinggi"}
+                : new String[]{"Low", "Medium", "High"};
         for (int i = 0; i < 3; i++) {
             final int val = i;
             sensRow.addView(pill(labels[i], cur == val, 0xFF38BDF8, () -> {

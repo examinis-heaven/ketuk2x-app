@@ -2,6 +2,7 @@ package id.shortdroid.dt2w;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.util.Locale;
 
 public final class Prefs {
     public static final String ACTION_REFRESH_OVERLAY = "id.shortdroid.dt2w.REFRESH_OVERLAY";
@@ -81,6 +82,15 @@ public final class Prefs {
 
     public static void setVolumeZone(Context c, int v) {
         sp(c).edit().putInt("vol_zone", v).apply();
+    }
+
+    public static boolean isId() {
+        String l = Locale.getDefault().getLanguage();
+        return "id".equalsIgnoreCase(l) || "in".equalsIgnoreCase(l);
+    }
+
+    public static String t(String idText, String enText) {
+        return isId() ? idText : enText;
     }
 
     public static float getWakeThreshold(Context c) {

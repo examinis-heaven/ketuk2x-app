@@ -63,7 +63,7 @@
         <receiver
             android:name=".LockAdminReceiver"
             android:exported="true"
-            android:label="Ketuk2x Kunci Layar"
+            android:label="Ketuk2x"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
             <meta-data
                 android:name="android.app.device_admin"

@@ -177,7 +177,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
                     CHANNEL_ID,
-                    "Ketuk2x Aktif",
+                    Prefs.t("Ketuk2x Aktif", "Ketuk2x Active"),
                     NotificationManager.IMPORTANCE_MIN
             );
             ch.setShowBadge(false);
@@ -200,8 +200,8 @@ public class WakeSensorService extends Service implements SensorEventListener {
 
         Notification notif = nb
                 .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle("Ketuk2x aktif (Bebas Aksesibilitas)")
-                .setContentText("Ketuk 2x layar, volume, & sensor bangun siap dipakai")
+                .setContentTitle(Prefs.t("Ketuk2x aktif (Bebas Aksesibilitas)", "Ketuk2x active (No Accessibility)"))
+                .setContentText(Prefs.t("Ketuk 2x layar, volume, & sensor bangun siap dipakai", "Double-tap screen, volume & wake sensor ready"))
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build();
@@ -352,7 +352,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
         if (dpm != null && dpm.isAdminActive(admin)) {
             dpm.lockNow();
         } else {
-            Toast.makeText(this, "Aktifkan izin Kunci Layar di Ketuk2x", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, Prefs.t("Aktifkan izin Kunci Layar di Ketuk2x", "Enable Screen Lock permission in Ketuk2x"), Toast.LENGTH_SHORT).show();
             Intent i = new Intent(this, MainActivity.class);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
