@@ -19,6 +19,30 @@ public final class Prefs {
         return c.getApplicationContext().getSharedPreferences(NAME, Context.MODE_PRIVATE);
     }
 
+    public static boolean isAccMode(Context c) {
+        return sp(c).getBoolean("acc_mode", false);
+    }
+
+    public static void setAccMode(Context c, boolean v) {
+        sp(c).edit().putBoolean("acc_mode", v).apply();
+    }
+
+    public static boolean isButtonMode(Context c) {
+        return sp(c).getBoolean("btn_mode", false);
+    }
+
+    public static void setButtonMode(Context c, boolean v) {
+        sp(c).edit().putBoolean("btn_mode", v).apply();
+    }
+
+    public static int getBtnPos(Context c, String key, int def) {
+        return sp(c).getInt(key, def);
+    }
+
+    public static void saveBtnPos(Context c, String keyX, int x, String keyY, int y) {
+        sp(c).edit().putInt(keyX, x).putInt(keyY, y).apply();
+    }
+
     public static boolean isSleepEnabled(Context c) {
         return sp(c).getBoolean("sleep_on", true);
     }

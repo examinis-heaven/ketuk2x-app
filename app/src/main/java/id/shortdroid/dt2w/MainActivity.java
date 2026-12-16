@@ -32,14 +32,29 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private boolean updating;
+    private boolean downloadingUpdate;
+    private Updater.ReleaseInfo latestRelease;
     private PulseView pulseView;
     private ZonePreview zonePreview;
+    private TextView tvSub;
     private TextView tvBadge;
-    private LinearLayout permCard;
-    private TextView tvOverlayRow;
-    private TextView tvAdminRow;
+
+    private LinearLayout updateCard;
+    private TextView tvUpdateTitle;
+    private TextView tvUpdateNotes;
+    private TextView btnUpdateNow;
+    private TextView btnCheckUpdate;
+
+    private LinearLayout permModeRow;
+    private TextView tvPermDesc;
+    private TextView tvPermStatus;
     private TextView btnOverlay;
     private TextView btnAdmin;
+    private TextView btnAcc;
+
+    private LinearLayout triggerModeRow;
+    private LinearLayout prevWrap;
+    private TextView tvBtnHint;
     private Switch swSleep;
     private Switch swVol;
     private Switch swWake;
@@ -56,6 +71,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         buildUi();
         syncService();
+        checkUpdates(true);
     }
 
     @Override
@@ -117,11 +133,10 @@ public class MainActivity extends Activity {
         title.setTypeface(Typeface.DEFAULT_BOLD);
         heroCol.addView(title);
 
-        TextView sub = new TextView(this);
-        sub.setText(Prefs.t("Bebas Aksesibilitas • Ramah Bank", "No Accessibility • Bank-App Safe"));
-        sub.setTextColor(0xFF7DD3FC);
-        sub.setTextSize(12);
-        heroCol.addView(sub);
+        tvSub = new TextView(this);
+        tvSub.setTextColor(0xFF7DD3FC);
+        tvSub.setTextSize(12);
+        heroCol.addView(tvSub);
 
         tvBadge = new TextView(this);
         tvBadge.setTextSize(11);
@@ -129,14 +144,59 @@ public class MainActivity extends Activity {
         tvBadge.setPadding(dp(10), dp(5), dp(10), dp(5));
         hero.addView(tvBadge);
 
-        // 2. Permissions Card (auto-hides smoothly when all granted)
-        permCard = card();
+        // 1b. Auto-Update Banner (hidden until a newer GitHub Release is detected)
+        updateCard = new LinearLayout(this);
+        updateCard.setOrientation(LinearLayout.VERTICAL);
+        updateCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        GradientDrawable ubg = new GradientDrawable();
+        ubg.setColor(0xFF0C2A24);
+        ubg.setCornerRadius(dp(18));
+        ubg.setStroke(dp(1), 0xFF34D399);
+        updateCard.setBackground(ubg);
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(-1, -2);
+        ulp.bottomMargin = dp(12);
+        updateCard.setLayoutParams(ulp);
+        updateCard.setVisibility(View.GONE);
+        root.addView(updateCard);
+
+        tvUpdateTitle = secTitle("");
+        tvUpdateTitle.setTextColor(0xFF34D399);
+        updateCard.addView(tvUpdateTitle);
+
+        tvUpdateNotes = new TextView(this);
+        tvUpdateNotes.setTextColor(0xFFCBD5E1);
+        tvUpdateNotes.setTextSize(12);
+        tvUpdateNotes.setMaxLines(4);
+        updateCard.addView(tvUpdateNotes);
+
+        btnUpdateNow = actionBtn(Prefs.t("Unduh & Pasang Pembaruan", "Download & Install Update"), true, this::startUpdateDownload);
+        updateCard.addView(btnUpdateNow);
+
+        // 2. Permission Mode Selector + Detailed Explanation
+        LinearLayout permCard = card();
         root.addView(permCard);
-        permCard.addView(secTitle(Prefs.t("Aktifkan Izin Cepat", "Quick Permission Setup")));
-        tvOverlayRow = statusText();
-        permCard.addView(tvOverlayRow);
-        tvAdminRow = statusText();
-        permCard.addView(tvAdminRow);
+        permCard.addView(secTitle(Prefs.t("Mode Izin", "Permission Mode")));
+
+        permModeRow = pillRow();
+        permCard.addView(permModeRow);
+
+        tvPermDesc = new TextView(this);
+        tvPermDesc.setTextColor(0xFFCBD5E1);
+        tvPermDesc.setTextSize(12);
+        tvPermDesc.setLineSpacing(dp(3), 1f);
+        tvPermDesc.setPadding(dp(10), dp(10), dp(10), dp(10));
+        GradientDrawable descBg = new GradientDrawable();
+        descBg.setColor(0xFF0B1120);
+        descBg.setCornerRadius(dp(12));
+        tvPermDesc.setBackground(descBg);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
+        dlp.topMargin = dp(8);
+        tvPermDesc.setLayoutParams(dlp);
+        permCard.addView(tvPermDesc);
+
+        tvPermStatus = statusText();
+        tvPermStatus.setPadding(0, dp(8), 0, dp(2));
+        permCard.addView(tvPermStatus);
 
         btnOverlay = actionBtn(Prefs.t("Izinkan Tampil di Atas Aplikasi", "Allow Display Over Other Apps"), true, () -> {
             startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -145,7 +205,7 @@ public class MainActivity extends Activity {
         });
         permCard.addView(btnOverlay);
 
-        btnAdmin = actionBtn(Prefs.t("Aktifkan Izin Kunci Layar", "Enable Screen Lock (Device Admin)"), false, () -> {
+        btnAdmin = actionBtn(Prefs.t("Aktifkan Izin Kunci Layar (Admin)", "Enable Screen Lock (Device Admin)"), false, () -> {
             Intent i = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
             i.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(this, LockAdminReceiver.class));
             i.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
@@ -154,14 +214,24 @@ public class MainActivity extends Activity {
         });
         permCard.addView(btnAdmin);
 
-        // 3. Interactive Zone Preview + Sleep & Volume Controls
+        btnAcc = actionBtn(Prefs.t("Aktifkan Layanan Aksesibilitas", "Enable Accessibility Service"), true, () -> {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            Toast.makeText(this, Prefs.t("Pilih Ketuk2x lalu aktifkan", "Select Ketuk2x and enable"), Toast.LENGTH_LONG).show();
+        });
+        permCard.addView(btnAcc);
+
+        // 3. Sleep & Volume Controls (2 Trigger Modes: Edge Area vs Floating Button)
         LinearLayout zoneCard = card();
         root.addView(zoneCard);
 
-        LinearLayout prevWrap = new LinearLayout(this);
+        zoneCard.addView(secTitle(Prefs.t("Gaya Tombol (Layar & Volume)", "Trigger Style (Screen & Volume)")));
+        triggerModeRow = pillRow();
+        zoneCard.addView(triggerModeRow);
+
+        prevWrap = new LinearLayout(this);
         prevWrap.setOrientation(LinearLayout.HORIZONTAL);
         prevWrap.setGravity(Gravity.CENTER_VERTICAL);
-        prevWrap.setPadding(0, 0, 0, dp(10));
+        prevWrap.setPadding(0, dp(12), 0, dp(4));
         zoneCard.addView(prevWrap);
 
         zonePreview = new ZonePreview(this);
@@ -179,15 +249,26 @@ public class MainActivity extends Activity {
         legend.addView(legendItem(Prefs.t("■ Biru", "■ Blue"), Prefs.t("Area Matikan Layar", "Screen Off Zone"), 0xFF38BDF8));
         legend.addView(legendItem(Prefs.t("■ Hijau", "■ Green"), Prefs.t("Area Sakelar Volume", "Volume Panel Zone"), 0xFF34D399));
         TextView hint = new TextView(this);
-        hint.setText(Prefs.t("Ketuk area warna di layar untuk memicu aksi.", "Double-tap the highlighted edges to trigger."));
+        hint.setText(Prefs.t("Ketuk cepat 2x di tepi layar berwarna.", "Double-tap the highlighted edges."));
         hint.setTextColor(0xFF64748B);
         hint.setTextSize(11);
         hint.setPadding(0, dp(4), 0, 0);
         legend.addView(hint);
 
+        tvBtnHint = new TextView(this);
+        tvBtnHint.setText(Prefs.t(
+                "Tombol khusus muncul melayang di layar (Biru = Matikan Layar, Hijau = Volume). Ketuk 1x untuk memicu, atau tahan & geser untuk memindahkan posisi.",
+                "Floating buttons appear on screen (Blue = Screen Off, Green = Volume). Tap once to trigger, or drag anywhere to reposition."
+        ));
+        tvBtnHint.setTextColor(0xFF94A3B8);
+        tvBtnHint.setTextSize(12);
+        tvBtnHint.setLineSpacing(dp(2), 1f);
+        tvBtnHint.setPadding(0, dp(10), 0, dp(4));
+        zoneCard.addView(tvBtnHint);
+
         zoneCard.addView(divider());
 
-        swSleep = switchRow(zoneCard, Prefs.t("Ketuk 2x Matikan Layar", "Double-Tap Screen Off"), Prefs.t("Kunci layar cepat tanpa tombol power", "Lock screen without power button"));
+        swSleep = switchRow(zoneCard, Prefs.t("Matikan Layar", "Screen Off"), Prefs.t("Kunci layar cepat tanpa tombol power", "Lock screen without power button"));
         swSleep.setOnCheckedChangeListener((b, c) -> {
             if (updating) return;
             Prefs.setSleepEnabled(this, c);
@@ -199,7 +280,7 @@ public class MainActivity extends Activity {
 
         zoneCard.addView(divider());
 
-        swVol = switchRow(zoneCard, Prefs.t("Ketuk 2x Sakelar Volume", "Double-Tap Volume Panel"), Prefs.t("Munculkan panel volume di tepi layar", "Show volume slider from screen edge"));
+        swVol = switchRow(zoneCard, Prefs.t("Sakelar Volume", "Volume Panel"), Prefs.t("Munculkan panel volume tanpa tombol fisik", "Show volume slider without physical keys"));
         swVol.setOnCheckedChangeListener((b, c) -> {
             if (updating) return;
             Prefs.setVolumeEnabled(this, c);
@@ -209,7 +290,7 @@ public class MainActivity extends Activity {
         volRow = pillRow();
         zoneCard.addView(volRow);
 
-        // 4. Wake Card
+        // 4. Wake Card (Sensor / Black Screen only)
         LinearLayout wakeCard = card();
         root.addView(wakeCard);
 
@@ -254,18 +335,27 @@ public class MainActivity extends Activity {
             Prefs.setPocketGuard(this, c);
         });
 
-        // Footer
+        // Footer + Manual Update Check
+        btnCheckUpdate = actionBtn(
+                Prefs.t("Cek Pembaruan (v" + Updater.currentVersion(this) + ")", "Check for Updates (v" + Updater.currentVersion(this) + ")"),
+                false,
+                () -> checkUpdates(false)
+        );
+        root.addView(btnCheckUpdate);
+
         TextView foot = new TextView(this);
-        foot.setText(Prefs.t("Ketuk2x v0.0.3 • Untuk uninstall, nonaktifkan Admin Perangkat terlebih dahulu.", "Ketuk2x v0.0.3 • To uninstall, disable Device Admin first in Settings."));
+        foot.setText(Prefs.t(
+                "Pembaruan otomatis via GitHub Releases • Jika memakai Admin Perangkat, nonaktifkan dulu sebelum uninstall.",
+                "Auto-updates via GitHub Releases • If Device Admin is enabled, disable it first before uninstalling."
+        ));
         foot.setTextColor(0xFF475569);
         foot.setTextSize(11);
         foot.setGravity(Gravity.CENTER);
-        foot.setPadding(0, dp(6), 0, 0);
+        foot.setPadding(0, dp(10), 0, 0);
         root.addView(foot);
 
         setContentView(scroll);
 
-        // Staggered entrance animation
         for (int i = 0; i < root.getChildCount(); i++) {
             View child = root.getChildAt(i);
             child.setAlpha(0f);
@@ -281,28 +371,38 @@ public class MainActivity extends Activity {
     }
 
     private void syncService() {
-        boolean need = Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this) || Prefs.isWakeEnabled(this);
-        if (need) {
+        boolean needFloating = !Prefs.isAccMode(this) && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this));
+        boolean needWake = Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this);
+        if (needFloating || needWake) {
             if (!WakeSensorService.isRunning()) {
                 Intent svc = new Intent(this, WakeSensorService.class);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
                 else startService(svc);
-            } else {
-                notifyRefresh();
             }
         } else {
             stopService(new Intent(this, WakeSensorService.class));
         }
+        notifyRefresh();
     }
 
     private void refreshState() {
+        boolean accMode = Prefs.isAccMode(this);
+        boolean btnMode = Prefs.isButtonMode(this);
+        boolean softOff = Prefs.isSoftOffMode(this);
         boolean overlayOk = Settings.canDrawOverlays(this);
         DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
         boolean adminOk = dpm != null && dpm.isAdminActive(new ComponentName(this, LockAdminReceiver.class));
-        boolean softOff = Prefs.isSoftOffMode(this);
-        boolean ready = overlayOk && (adminOk || softOff);
+        boolean accOk = TapAccessibilityService.isRunning();
 
-        pulseView.setActive(ready && WakeSensorService.isRunning());
+        boolean ready = accMode
+                ? (accOk && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P || adminOk || softOff))
+                : (overlayOk && (adminOk || softOff));
+
+        tvSub.setText(accMode
+                ? Prefs.t("Mode Aksesibilitas • Sidik Jari & Layar Kunci", "Accessibility Mode • Biometrics & Lock Screen")
+                : Prefs.t("Mode Mengambang • Ramah Aplikasi Bank", "Floating Mode • Bank-App Safe"));
+
+        pulseView.setActive(ready);
         tvBadge.setText(ready ? Prefs.t("● AKTIF", "● ACTIVE") : "● SETUP");
         tvBadge.setTextColor(ready ? 0xFF34D399 : 0xFFFBBF24);
         GradientDrawable bdg = new GradientDrawable();
@@ -310,17 +410,37 @@ public class MainActivity extends Activity {
         bdg.setColor(ready ? 0x2234D399 : 0x22FBBF24);
         tvBadge.setBackground(bdg);
 
-        permCard.setVisibility(ready ? View.GONE : View.VISIBLE);
-        tvOverlayRow.setText(overlayOk
-                ? Prefs.t("✓ Tampil di Atas Aplikasi aktif", "✓ Display over apps enabled")
-                : Prefs.t("• Tampil di Atas Aplikasi belum diizinkan", "• Display over apps not allowed"));
-        tvOverlayRow.setTextColor(overlayOk ? 0xFF34D399 : 0xFFFBBF24);
-        tvAdminRow.setText(adminOk
-                ? Prefs.t("✓ Kunci Layar (Admin) aktif", "✓ Screen Lock (Admin) enabled")
-                : Prefs.t("• Kunci Layar (Admin) belum aktif", "• Screen Lock (Admin) not enabled"));
-        tvAdminRow.setTextColor(adminOk ? 0xFF34D399 : 0xFFFBBF24);
-        btnOverlay.setVisibility(overlayOk ? View.GONE : View.VISIBLE);
-        btnAdmin.setVisibility((adminOk || softOff) ? View.GONE : View.VISIBLE);
+        // Permission mode explanation & buttons
+        if (accMode) {
+            tvPermDesc.setText(Prefs.t(
+                    "✓ Kelebihan: Sidik jari/wajah tetap langsung bisa dipakai setelah layar dimatikan, area/tombol tetap tampil di Layar Kunci, tidak perlu Device Admin.\n"
+                            + "! Catatan: Sebagian aplikasi bank (BCA, Livin', BRImo) dapat meminta Aksesibilitas dimatikan sementara. Di Android 13+, izinkan 'Setelan dibatasi' di Info Aplikasi jika terkunci.",
+                    "✓ Pros: Fingerprint/face unlock works right after locking, overlays/buttons stay active on Lock Screen, no Device Admin needed.\n"
+                            + "! Note: Some banking apps may ask you to pause Accessibility. On Android 13+, allow 'Restricted settings' in App Info if blocked."
+            ));
+            tvPermStatus.setText(accOk
+                    ? Prefs.t("✓ Layanan Aksesibilitas: AKTIF", "✓ Accessibility Service: ACTIVE")
+                    : Prefs.t("• Layanan Aksesibilitas: BELUM AKTIF", "• Accessibility Service: NOT ENABLED"));
+            tvPermStatus.setTextColor(accOk ? 0xFF34D399 : 0xFFFBBF24);
+            btnOverlay.setVisibility(View.GONE);
+            btnAcc.setVisibility(accOk ? View.GONE : View.VISIBLE);
+            btnAdmin.setVisibility((Build.VERSION.SDK_INT < Build.VERSION_CODES.P && !adminOk && !softOff) ? View.VISIBLE : View.GONE);
+        } else {
+            tvPermDesc.setText(Prefs.t(
+                    "✓ Kelebihan: 100% aman dipakai bareng aplikasi mobile banking tanpa peringatan, bebas 'Setelan dibatasi' di Android 13–15.\n"
+                            + "! Catatan: Di beberapa HP, kunci lewat Admin meminta PIN/pola saat dibuka; di Layar Kunci matikan layar pakai ketuk 2x sensor.",
+                    "✓ Pros: 100% safe alongside banking apps with no warnings, avoids Android 13–15 Restricted Settings.\n"
+                            + "! Note: Locking via Device Admin may ask for PIN/pattern on unlock; lock from Lock Screen uses double-tap sensor."
+            ));
+            String st = (overlayOk ? Prefs.t("✓ Mengambang aktif", "✓ Overlay active") : Prefs.t("• Mengambang belum diizinkan", "• Overlay not allowed"))
+                    + "  |  "
+                    + (adminOk ? Prefs.t("✓ Admin aktif", "✓ Admin active") : (softOff ? Prefs.t("✓ Admin opsional", "✓ Admin optional") : Prefs.t("• Admin belum aktif", "• Admin not active")));
+            tvPermStatus.setText(st);
+            tvPermStatus.setTextColor(ready ? 0xFF34D399 : 0xFFFBBF24);
+            btnAcc.setVisibility(View.GONE);
+            btnOverlay.setVisibility(overlayOk ? View.GONE : View.VISIBLE);
+            btnAdmin.setVisibility((adminOk || softOff) ? View.GONE : View.VISIBLE);
+        }
 
         updating = true;
         swSleep.setChecked(Prefs.isSleepEnabled(this));
@@ -329,9 +449,16 @@ public class MainActivity extends Activity {
         swPocket.setChecked(Prefs.isPocketGuard(this));
         updating = false;
 
+        rebuildPermModes();
+        rebuildTriggerModes();
         rebuildZones();
         rebuildModes();
         rebuildSens();
+
+        prevWrap.setVisibility(btnMode ? View.GONE : View.VISIBLE);
+        tvBtnHint.setVisibility(btnMode ? View.VISIBLE : View.GONE);
+        zoneRow.setVisibility(btnMode ? View.GONE : View.VISIBLE);
+        volRow.setVisibility(btnMode ? View.GONE : View.VISIBLE);
 
         sensBox.setVisibility((!softOff && Prefs.isWakeEnabled(this)) ? View.VISIBLE : View.GONE);
         tvModeNote.setText(softOff
@@ -344,6 +471,36 @@ public class MainActivity extends Activity {
                 Prefs.isSleepEnabled(this), Prefs.getTapZone(this),
                 Prefs.isVolumeEnabled(this), Prefs.getVolumeZone(this)
         );
+    }
+
+    private void rebuildPermModes() {
+        permModeRow.removeAllViews();
+        boolean acc = Prefs.isAccMode(this);
+        permModeRow.addView(pill(Prefs.t("Mengambang (Bank)", "Floating (Bank)"), !acc, 0xFF38BDF8, () -> {
+            Prefs.setAccMode(this, false);
+            syncService();
+            refreshState();
+        }));
+        permModeRow.addView(pill(Prefs.t("Aksesibilitas", "Accessibility"), acc, 0xFF38BDF8, () -> {
+            Prefs.setAccMode(this, true);
+            syncService();
+            refreshState();
+        }));
+    }
+
+    private void rebuildTriggerModes() {
+        triggerModeRow.removeAllViews();
+        boolean btn = Prefs.isButtonMode(this);
+        triggerModeRow.addView(pill(Prefs.t("Area Tepi", "Edge Area"), !btn, 0xFF38BDF8, () -> {
+            Prefs.setButtonMode(this, false);
+            notifyRefresh();
+            refreshState();
+        }));
+        triggerModeRow.addView(pill(Prefs.t("Tombol Khusus", "Floating Button"), btn, 0xFF34D399, () -> {
+            Prefs.setButtonMode(this, true);
+            notifyRefresh();
+            refreshState();
+        }));
     }
 
     private void rebuildZones() {
@@ -407,6 +564,57 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void checkUpdates(boolean silent) {
+        if (!silent) {
+            btnCheckUpdate.setText(Prefs.t("Memeriksa pembaruan...", "Checking for updates..."));
+        }
+        Updater.check(this, (info, err) -> {
+            btnCheckUpdate.setText(Prefs.t(
+                    "Cek Pembaruan (v" + Updater.currentVersion(this) + ")",
+                    "Check for Updates (v" + Updater.currentVersion(this) + ")"
+            ));
+            if (info != null) {
+                latestRelease = info;
+                tvUpdateTitle.setText(Prefs.t("Pembaruan Tersedia: ", "Update Available: ") + info.tag);
+                tvUpdateNotes.setText(info.notes.isEmpty()
+                        ? Prefs.t("Versi baru siap diunduh dari GitHub Releases.", "A new version is ready from GitHub Releases.")
+                        : info.notes);
+                updateCard.setVisibility(View.VISIBLE);
+            } else if (!silent) {
+                Toast.makeText(this, err != null
+                        ? Prefs.t("Gagal cek pembaruan: ", "Update check failed: ") + err
+                        : Prefs.t("Sudah versi terbaru (v" + Updater.currentVersion(this) + ")",
+                                "Already up to date (v" + Updater.currentVersion(this) + ")"),
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void startUpdateDownload() {
+        if (latestRelease == null || downloadingUpdate) return;
+        downloadingUpdate = true;
+        btnUpdateNow.setText(Prefs.t("Mengunduh... 0%", "Downloading... 0%"));
+        Updater.downloadAndInstall(this, latestRelease.url, new Updater.DownloadCallback() {
+            @Override
+            public void onProgress(int percent) {
+                btnUpdateNow.setText(Prefs.t("Mengunduh... ", "Downloading... ") + percent + "%");
+            }
+
+            @Override
+            public void onDone(boolean ok, String error) {
+                downloadingUpdate = false;
+                if (ok) {
+                    btnUpdateNow.setText(Prefs.t("Pasang Pembaruan", "Install Update"));
+                } else {
+                    btnUpdateNow.setText(Prefs.t("Coba Unduh Lagi", "Retry Download"));
+                    Toast.makeText(MainActivity.this,
+                            Prefs.t("Unduhan gagal: ", "Download failed: ") + error,
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+    }
+
     private void notifyRefresh() {
         Intent i = new Intent(Prefs.ACTION_REFRESH_OVERLAY);
         i.setPackage(getPackageName());
@@ -454,7 +662,7 @@ public class MainActivity extends Activity {
 
     private TextView statusText() {
         TextView tv = new TextView(this);
-        tv.setTextSize(13);
+        tv.setTextSize(12);
         tv.setPadding(0, dp(2), 0, dp(3));
         return tv;
     }
@@ -578,7 +786,6 @@ public class MainActivity extends Activity {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
-    // Compact animated pulse icon for Hero Card
     private static final class PulseView extends View {
         private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint core = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -638,7 +845,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Live mini phone silhouette highlighting active Sleep & Volume tap zones
     private static final class ZonePreview extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
@@ -673,7 +879,6 @@ public class MainActivity extends Activity {
             float h = getHeight();
             float pad = 2f * d;
 
-            // Phone body
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0xFF0B1120);
             rect.set(pad, pad, w - pad, h - pad);

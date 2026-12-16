@@ -13,7 +13,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
-import android.graphics.PixelFormat;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -24,11 +23,6 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
-import android.util.DisplayMetrics;
-import android.view.Gravity;
-import android.view.MotionEvent;
-import android.view.View;
-import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.Toast;
 
@@ -36,18 +30,13 @@ public class WakeSensorService extends Service implements SensorEventListener {
     private static final String CHANNEL_ID = "ketuk2x_wake";
     private static final int NOTIF_ID = 101;
     private static final int ACCEL_DELAY_US = 5000;
-    private static final long DOUBLE_TAP_MS = 380L;
     private static final long MIN_TAP_GAP_MS = 100L;
     private static final long MAX_TAP_GAP_MS = 550L;
     private static final long WAKE_COOLDOWN_MS = 1200L;
 
     private static volatile boolean running;
 
-    private WindowManager windowManager;
-    private View sleepOverlay;
-    private View volumeOverlay;
-    private int maxDistSq;
-
+    private OverlayController overlays;
     private SensorManager sensorManager;
     private Sensor accelSensor;
     private Sensor proxSensor;
@@ -81,7 +70,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
             } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
                 releaseCpuLock();
                 boolean locked = keyguardManager != null && keyguardManager.isKeyguardLocked();
-                if (locked && Prefs.isSleepEnabled(context) && !Prefs.isSoftOffMode(context)) {
+                if (locked && !Prefs.isAccMode(context) && Prefs.isSleepEnabled(context) && !Prefs.isSoftOffMode(context)) {
                     startListening(false);
                 } else {
                     stopListening();
@@ -108,16 +97,17 @@ public class WakeSensorService extends Service implements SensorEventListener {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public void onCreate() {
         super.onCreate();
         running = true;
-        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
+        overlays = new OverlayController(this, type);
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         powerManager = (PowerManager) getSystemService(POWER_SERVICE);
         keyguardManager = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-
-        int maxDist = ViewConfiguration.get(this).getScaledTouchSlop() * 3;
-        maxDistSq = maxDist * maxDist;
 
         if (sensorManager != null) {
             accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -162,7 +152,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
     public void onDestroy() {
         running = false;
         stopListening();
-        removeOverlays();
+        if (overlays != null) overlays.removeAll();
         try {
             unregisterReceiver(screenReceiver);
         } catch (IllegalArgumentException ignored) {
@@ -180,7 +170,10 @@ public class WakeSensorService extends Service implements SensorEventListener {
     }
 
     private boolean stopIfNothingEnabled() {
-        if (!Prefs.isSleepEnabled(this) && !Prefs.isVolumeEnabled(this) && !Prefs.isWakeEnabled(this)) {
+        boolean needFloating = !Prefs.isAccMode(this)
+                && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this));
+        boolean needWake = Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this);
+        if (!needFloating && !needWake) {
             stopSelf();
             return true;
         }
@@ -214,8 +207,8 @@ public class WakeSensorService extends Service implements SensorEventListener {
 
         Notification notif = nb
                 .setSmallIcon(R.drawable.ic_launcher)
-                .setContentTitle(Prefs.t("Ketuk2x aktif (Bebas Aksesibilitas)", "Ketuk2x active (No Accessibility)"))
-                .setContentText(Prefs.t("Ketuk 2x layar, volume, & sensor bangun siap dipakai", "Double-tap screen, volume & wake sensor ready"))
+                .setContentTitle(Prefs.t("Ketuk2x aktif", "Ketuk2x active"))
+                .setContentText(Prefs.t("Kontrol ketuk 2x & sensor bangun siap dipakai", "Double-tap controls & wake sensor ready"))
                 .setContentIntent(pi)
                 .setOngoing(true)
                 .build();
@@ -228,111 +221,9 @@ public class WakeSensorService extends Service implements SensorEventListener {
     }
 
     private void refreshOverlays() {
-        removeOverlays();
-        if (windowManager == null || !Settings.canDrawOverlays(this)) {
-            return;
-        }
-
-        boolean sleepOn = Prefs.isSleepEnabled(this);
-        boolean volOn = Prefs.isVolumeEnabled(this);
-        int sleepZone = Prefs.getTapZone(this);
-        int volZone = Prefs.getVolumeZone(this);
-
-        if (sleepOn) {
-            sleepOverlay = createOverlay(sleepZone, this::triggerSleep);
-        }
-        if (volOn && (!sleepOn || volZone != sleepZone)) {
-            volumeOverlay = createOverlay(volZone, this::showVolumePanel);
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private View createOverlay(final int zone, final Runnable onDoubleTap) {
-        View v = new View(this);
-        v.setBackgroundColor(0x00000000);
-
-        final long[] lastTapTime = {0L};
-        final float[] down = new float[2];
-        final float[] lastTap = new float[2];
-
-        v.setOnTouchListener((view, event) -> {
-            int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) {
-                down[0] = event.getRawX();
-                down[1] = event.getRawY();
-                return true;
-            } else if (action == MotionEvent.ACTION_UP) {
-                float dxDown = event.getRawX() - down[0];
-                float dyDown = event.getRawY() - down[1];
-                if (dxDown * dxDown + dyDown * dyDown > maxDistSq) {
-                    return true;
-                }
-                long now = SystemClock.uptimeMillis();
-                float dx = event.getRawX() - lastTap[0];
-                float dy = event.getRawY() - lastTap[1];
-                if (now - lastTapTime[0] <= DOUBLE_TAP_MS && (dx * dx + dy * dy) <= maxDistSq) {
-                    lastTapTime[0] = 0L;
-                    onDoubleTap.run();
-                } else {
-                    lastTapTime[0] = now;
-                    lastTap[0] = event.getRawX();
-                    lastTap[1] = event.getRawY();
-                }
-                return true;
-            }
-            return false;
-        });
-
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        int width = dp(26);
-        int height = (int) (dm.heightPixels * 0.38f);
-        int gravity = (zone == Prefs.ZONE_RIGHT ? Gravity.END : Gravity.START) | Gravity.CENTER_VERTICAL;
-
-        int overlayType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
-
-        int flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN;
-
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                width,
-                height,
-                overlayType,
-                flags,
-                PixelFormat.TRANSLUCENT
-        );
-        lp.gravity = gravity;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            lp.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            lp.setFitInsetsTypes(0);
-        }
-
-        try {
-            windowManager.addView(v, lp);
-            return v;
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    private void removeOverlays() {
-        sleepOverlay = removeOne(sleepOverlay);
-        volumeOverlay = removeOne(volumeOverlay);
-    }
-
-    private View removeOne(View v) {
-        if (v != null && windowManager != null) {
-            try {
-                windowManager.removeView(v);
-            } catch (RuntimeException ignored) {
-            }
-        }
-        return null;
+        if (overlays == null) return;
+        boolean useFloating = !Prefs.isAccMode(this) && Settings.canDrawOverlays(this);
+        overlays.refresh(useFloating, this::triggerSleep, this::showVolumePanel);
     }
 
     private void showVolumePanel() {
@@ -483,9 +374,5 @@ public class WakeSensorService extends Service implements SensorEventListener {
             );
             wl.acquire(2000L);
         }
-    }
-
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 }

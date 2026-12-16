@@ -1,9 +1,11 @@
 -keep public class id.shortdroid.dt2w.MainActivity
 -keep public class id.shortdroid.dt2w.BlackScreenActivity
 -keep public class id.shortdroid.dt2w.WakeActivity
+-keep public class id.shortdroid.dt2w.TapAccessibilityService
 -keep public class id.shortdroid.dt2w.WakeSensorService
 -keep public class id.shortdroid.dt2w.LockAdminReceiver
 -keep public class id.shortdroid.dt2w.BootReceiver
+-keep public class id.shortdroid.dt2w.ApkFileProvider
 -dontwarn java.lang.invoke.LambdaMetafactory
 -repackageclasses ''
 -allowaccessmodification
