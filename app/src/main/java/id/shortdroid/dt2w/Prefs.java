@@ -100,6 +100,14 @@ public final class Prefs {
         sp(c).edit().putBoolean("vol_on", v).apply();
     }
 
+    public static boolean isPowerMenuEnabled(Context c) {
+        return sp(c).getBoolean("power_menu_on", false);
+    }
+
+    public static void setPowerMenuEnabled(Context c, boolean v) {
+        sp(c).edit().putBoolean("power_menu_on", v).apply();
+    }
+
     public static int getVolumeZone(Context c) {
         int z = sp(c).getInt("vol_zone", ZONE_RIGHT);
         return z == ZONE_LEFT ? ZONE_LEFT : ZONE_RIGHT;

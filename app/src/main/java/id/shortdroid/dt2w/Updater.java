@@ -18,7 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public final class Updater {
-    private static final String API_URL = "https://api.github.com/repos/examinis-heaven/shortdroid/releases/latest";
+    private static final String API_URL = "https://api.github.com/repos/examinis-heaven/ketuk2x-app/releases/latest";
 
     public static final class ReleaseInfo {
         public final String tag;

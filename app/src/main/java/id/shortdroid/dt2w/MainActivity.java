@@ -57,8 +57,10 @@ public class MainActivity extends Activity {
     private TextView tvBtnHint;
     private Switch swSleep;
     private Switch swVol;
+    private Switch swPowerMenu;
     private Switch swWake;
     private Switch swPocket;
+    private TextView btnPowerDialog;
     private LinearLayout zoneRow;
     private LinearLayout volRow;
     private LinearLayout modeRow;
@@ -257,8 +259,8 @@ public class MainActivity extends Activity {
 
         tvBtnHint = new TextView(this);
         tvBtnHint.setText(Prefs.t(
-                "Tombol khusus muncul melayang di layar (Biru = Matikan Layar, Hijau = Volume). Ketuk 1x untuk memicu, atau tahan & geser untuk memindahkan posisi.",
-                "Floating buttons appear on screen (Blue = Screen Off, Green = Volume). Tap once to trigger, or drag anywhere to reposition."
+                "Tombol khusus muncul melayang di layar (Biru = Matikan Layar, Hijau = Volume, Oranye = Power & Restart). Ketuk 1x untuk memicu, atau tahan & geser untuk memindahkan posisi.",
+                "Floating buttons appear on screen (Blue = Screen Off, Green = Volume, Amber = Power & Restart). Tap once to trigger, or drag anywhere to reposition."
         ));
         tvBtnHint.setTextColor(0xFF94A3B8);
         tvBtnHint.setTextSize(12);
@@ -289,6 +291,39 @@ public class MainActivity extends Activity {
         });
         volRow = pillRow();
         zoneCard.addView(volRow);
+
+        zoneCard.addView(divider());
+
+        swPowerMenu = switchRow(zoneCard,
+                Prefs.t("Tombol Power & Restart", "Power & Restart Button"),
+                Prefs.t("Tombol melayang untuk menu Daya / Restart (butuh Aksesibilitas)", "Floating button for Power Off / Restart menu (needs Accessibility)"));
+        swPowerMenu.setOnCheckedChangeListener((b, c) -> {
+            if (updating) return;
+            Prefs.setPowerMenuEnabled(this, c);
+            if (c && !TapAccessibilityService.isRunning()) {
+                Toast.makeText(this, Prefs.t(
+                        "Aktifkan Layanan Aksesibilitas agar menu Power & Restart bisa dibuka",
+                        "Enable Accessibility Service to open the Power & Restart menu"
+                ), Toast.LENGTH_LONG).show();
+            }
+            syncService();
+            refreshState();
+        });
+
+        btnPowerDialog = actionBtn(
+                Prefs.t("Buka Menu Power & Restart", "Open Power & Restart Menu"),
+                false,
+                () -> {
+                    if (!TapAccessibilityService.openPowerMenu()) {
+                        Toast.makeText(this, Prefs.t(
+                                "Aktifkan Aksesibilitas Ketuk2x terlebih dahulu",
+                                "Enable Ketuk2x Accessibility first"
+                        ), Toast.LENGTH_LONG).show();
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    }
+                }
+        );
+        zoneCard.addView(btnPowerDialog);
 
         // 4. Wake Card (Sensor / Black Screen only)
         LinearLayout wakeCard = card();
@@ -371,7 +406,8 @@ public class MainActivity extends Activity {
     }
 
     private void syncService() {
-        boolean needFloating = !Prefs.isAccMode(this) && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this));
+        boolean needFloating = !Prefs.isAccMode(this)
+                && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this) || Prefs.isPowerMenuEnabled(this));
         boolean needWake = Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this);
         if (needFloating || needWake) {
             if (!WakeSensorService.isRunning()) {
@@ -445,6 +481,7 @@ public class MainActivity extends Activity {
         updating = true;
         swSleep.setChecked(Prefs.isSleepEnabled(this));
         swVol.setChecked(Prefs.isVolumeEnabled(this));
+        swPowerMenu.setChecked(Prefs.isPowerMenuEnabled(this));
         swWake.setChecked(Prefs.isWakeEnabled(this));
         swPocket.setChecked(Prefs.isPocketGuard(this));
         updating = false;

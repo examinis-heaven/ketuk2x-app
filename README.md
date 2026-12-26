@@ -13,8 +13,8 @@ Banyak pengguna HP Android — terutama HP keluaran lama, seri entry-level, atau
 - **Tombol power atau volume mulai keras / rusak**, atau ingin mengawetkan tombol fisik supaya tidak cepat jebol.
 - **Aplikasi sejenis di Play Store** sering berukuran belasan hingga puluhan MB, penuh iklan, berat di RAM, dan **mewajibkan Layanan Aksesibilitas** — akibatnya setiap kali mau buka aplikasi mobile banking (BCA, Livin' by Mandiri, BRImo, SeaBank, dll.) harus repot mematikan Aksesibilitas dulu.
 
-**Ketuk2x `v0.0.4` hadir sebagai solusi yang bersih, ringan, dan bebas ribet:**
-Satu aplikasi berukuran **~36 KB** yang memberi kebebasan memilih **Mode Mengambang (100% ramah aplikasi bank)** atau **Mode Aksesibilitas (sidik jari langsung aktif & tampil di Layar Kunci)**, dilengkapi **Tombol Khusus melayang**, **deteksi bahasa sistem otomatis (Indonesia / Inggris)**, dan **pembaruan otomatis dari GitHub Releases**.
+**Ketuk2x `v0.0.5` hadir sebagai solusi yang bersih, ringan, dan bebas ribet:**
+Satu aplikasi berukuran **~36,4 KB** yang memberi kebebasan memilih **Mode Mengambang (100% ramah aplikasi bank)** atau **Mode Aksesibilitas (sidik jari langsung aktif, tombol Power & Restart, & tampil di Layar Kunci)**, dilengkapi **Tombol Khusus melayang**, **deteksi bahasa sistem otomatis (Indonesia / Inggris)**, dan **pembaruan otomatis dari GitHub Releases**.
 
 ---
 
@@ -24,9 +24,9 @@ Satu aplikasi berukuran **~36 KB** yang memberi kebebasan memilih **Mode Mengamb
 - **Mode Mengambang (Ramah Bank)** *(Default)*: memakai *Tampil di Atas Aplikasi Lain* + *Device Admin (`force-lock`)*. 100% aman dibuka bersamaan dengan aplikasi mobile banking (BCA, Livin', BRImo, SeaBank, dll.) dan bebas *Setelan dibatasi* Android 13–15. Mematikan layar di Layar Kunci tetap bisa lewat sensor ketuk 200Hz.
 - **Mode Aksesibilitas**: memakai `AccessibilityService` (`GLOBAL_ACTION_LOCK_SCREEN`). Sidik jari/face unlock langsung aktif setelah layar dimatikan, area/tombol tetap tampil di Layar Kunci, dan tidak perlu Device Admin.
 
-### 2. 2 Gaya Tombol (Matikan Layar & Sakelar Volume)
+### 2. 2 Gaya Tombol (Matikan Layar, Volume, & Power/Restart)
 - **Area Tepi**: strip transparan di **Tepi Kiri** / **Tepi Kanan** (ketuk cepat 2x), dilengkapi peta pratinjau HP real-time.
-- **Tombol Khusus**: tombol kaca melayang (**Biru = Matikan Layar**, **Hijau = Volume**) yang bisa ditahan & digeser ke posisi mana saja (tersimpan otomatis) dan diketuk 1x untuk memicu aksi.
+- **Tombol Khusus**: tombol kaca melayang (**Biru = Matikan Layar**, **Hijau = Volume**, **Oranye = Menu Power & Restart**) yang bisa ditahan & digeser ke posisi mana saja (tersimpan otomatis) dan diketuk 1x untuk memicu aksi *(tombol Power & Restart membuka dialog Daya bawaan Android via Aksesibilitas)*.
 
 ### 3. Pembaruan Otomatis via GitHub Releases
 - Otomatis memeriksa versi terbaru dari GitHub Releases saat aplikasi dibuka, serta tombol **Cek Pembaruan** manual — unduh & pasang APK langsung dari dalam aplikasi.
@@ -60,8 +60,8 @@ Kompatibel dengan **Android 7.0 (API 24)** hingga **Android 15 (API 35)**.
 
 ## Download & Cara Pasang
 
-1. Unduh file APK terbaru dari halaman [**Releases (`v0.0.4`)**](../../releases/latest).
-2. Install file `Ketuk2x-v0.0.4.apk` di HP Android Anda.
+1. Unduh file APK terbaru dari halaman [**Releases (`v0.0.5`)**](../../releases/latest).
+2. Install file `Ketuk2x-v0.0.5.apk` di HP Android Anda.
 3. Buka aplikasi **Ketuk2x**, lalu aktifkan 2 izin standar (tanpa Aksesibilitas):
    - Tekan **Izinkan Tampil di Atas Aplikasi** → aktifkan untuk **Ketuk2x**.
    - Tekan **Aktifkan Izin Kunci Layar (Device Admin)** → aktifkan *(opsional jika memakai Mode Layar Hitam)*.
@@ -87,4 +87,4 @@ Pastikan **JDK 11+** dan **Android SDK** (`ANDROID_HOME` dengan `platforms/andro
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Hasil APK akan tersimpan di `dist/Ketuk2x-v0.0.4.apk`.
+Hasil APK akan tersimpan di `dist/Ketuk2x-v0.0.5.apk`.

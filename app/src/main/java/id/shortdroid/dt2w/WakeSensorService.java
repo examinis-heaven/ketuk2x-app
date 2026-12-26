@@ -171,7 +171,7 @@ public class WakeSensorService extends Service implements SensorEventListener {
 
     private boolean stopIfNothingEnabled() {
         boolean needFloating = !Prefs.isAccMode(this)
-                && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this));
+                && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this) || Prefs.isPowerMenuEnabled(this));
         boolean needWake = Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this);
         if (!needFloating && !needWake) {
             stopSelf();
@@ -223,7 +223,19 @@ public class WakeSensorService extends Service implements SensorEventListener {
     private void refreshOverlays() {
         if (overlays == null) return;
         boolean useFloating = !Prefs.isAccMode(this) && Settings.canDrawOverlays(this);
-        overlays.refresh(useFloating, this::triggerSleep, this::showVolumePanel);
+        overlays.refresh(useFloating, this::triggerSleep, this::showVolumePanel, this::showPowerMenu);
+    }
+
+    private void showPowerMenu() {
+        if (!TapAccessibilityService.openPowerMenu()) {
+            Toast.makeText(this, Prefs.t(
+                    "Aktifkan Aksesibilitas Ketuk2x untuk membuka menu Power & Restart",
+                    "Enable Ketuk2x Accessibility to open Power & Restart menu"
+            ), Toast.LENGTH_LONG).show();
+            Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        }
     }
 
     private void showVolumePanel() {

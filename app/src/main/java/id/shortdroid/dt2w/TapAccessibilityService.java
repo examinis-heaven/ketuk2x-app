@@ -13,7 +13,7 @@ import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 
 public class TapAccessibilityService extends AccessibilityService {
-    private static volatile boolean running;
+    private static volatile TapAccessibilityService instance;
     private OverlayController overlays;
 
     private final BroadcastReceiver refreshReceiver = new BroadcastReceiver() {
@@ -24,13 +24,19 @@ public class TapAccessibilityService extends AccessibilityService {
     };
 
     public static boolean isRunning() {
-        return running;
+        return instance != null;
+    }
+
+    public static boolean openPowerMenu() {
+        TapAccessibilityService svc = instance;
+        if (svc == null) return false;
+        return svc.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
     }
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
-        running = true;
+        instance = this;
         overlays = new OverlayController(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
 
         IntentFilter filter = new IntentFilter(Prefs.ACTION_REFRESH_OVERLAY);
@@ -52,7 +58,7 @@ public class TapAccessibilityService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
-        running = false;
+        instance = null;
         if (overlays != null) overlays.removeAll();
         try {
             unregisterReceiver(refreshReceiver);
@@ -63,7 +69,11 @@ public class TapAccessibilityService extends AccessibilityService {
 
     private void refreshOverlays() {
         if (overlays == null) return;
-        overlays.refresh(Prefs.isAccMode(this), this::triggerSleep, this::showVolumePanel);
+        overlays.refresh(Prefs.isAccMode(this), this::triggerSleep, this::showVolumePanel, this::showPowerMenu);
+    }
+
+    private void showPowerMenu() {
+        performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
     }
 
     private void showVolumePanel() {

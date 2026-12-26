@@ -90,7 +90,7 @@ if (-not (Test-Path $Keystore)) {
     if ($LASTEXITCODE -ne 0) { throw "keytool failed" }
 }
 
-$FinalApk = Join-Path $OutDir "Ketuk2x-v0.0.4.apk"
+$FinalApk = Join-Path $OutDir "Ketuk2x-v0.0.5.apk"
 & $ApkSigner sign `
     --ks $Keystore `
     --ks-pass pass:android `
