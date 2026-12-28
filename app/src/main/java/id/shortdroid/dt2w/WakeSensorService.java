@@ -171,7 +171,8 @@ public class WakeSensorService extends Service implements SensorEventListener {
 
     private boolean stopIfNothingEnabled() {
         boolean needFloating = !Prefs.isAccMode(this)
-                && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this) || Prefs.isPowerMenuEnabled(this));
+                && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this)
+                || Prefs.isShutdownEnabled(this) || Prefs.isRestartEnabled(this));
         boolean needWake = Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this);
         if (!needFloating && !needWake) {
             stopSelf();
@@ -223,14 +224,36 @@ public class WakeSensorService extends Service implements SensorEventListener {
     private void refreshOverlays() {
         if (overlays == null) return;
         boolean useFloating = !Prefs.isAccMode(this) && Settings.canDrawOverlays(this);
-        overlays.refresh(useFloating, this::triggerSleep, this::showVolumePanel, this::showPowerMenu);
+        overlays.refresh(useFloating, this::triggerSleep, this::showVolumePanel, this::showShutdownMenu, this::showRestartMenu);
     }
 
-    private void showPowerMenu() {
-        if (!TapAccessibilityService.openPowerMenu()) {
+    private void showShutdownMenu() {
+        if (TapAccessibilityService.openPowerMenu()) {
             Toast.makeText(this, Prefs.t(
-                    "Aktifkan Aksesibilitas Ketuk2x untuk membuka menu Power & Restart",
-                    "Enable Ketuk2x Accessibility to open Power & Restart menu"
+                    "Pilih 'Matikan Daya' / 'Power Off' pada menu",
+                    "Tap 'Power Off' in the system menu"
+            ), Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, Prefs.t(
+                    "Aktifkan Aksesibilitas Ketuk2x untuk tombol Shutdown",
+                    "Enable Ketuk2x Accessibility for Shutdown button"
+            ), Toast.LENGTH_LONG).show();
+            Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        }
+    }
+
+    private void showRestartMenu() {
+        if (TapAccessibilityService.openPowerMenu()) {
+            Toast.makeText(this, Prefs.t(
+                    "Pilih 'Mulai Ulang' / 'Restart' pada menu",
+                    "Tap 'Restart' in the system menu"
+            ), Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, Prefs.t(
+                    "Aktifkan Aksesibilitas Ketuk2x untuk tombol Restart",
+                    "Enable Ketuk2x Accessibility for Restart button"
             ), Toast.LENGTH_LONG).show();
             Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

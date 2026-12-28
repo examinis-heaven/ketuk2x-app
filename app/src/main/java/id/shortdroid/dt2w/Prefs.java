@@ -100,12 +100,20 @@ public final class Prefs {
         sp(c).edit().putBoolean("vol_on", v).apply();
     }
 
-    public static boolean isPowerMenuEnabled(Context c) {
-        return sp(c).getBoolean("power_menu_on", false);
+    public static boolean isShutdownEnabled(Context c) {
+        return sp(c).getBoolean("shutdown_on", sp(c).getBoolean("power_menu_on", false));
     }
 
-    public static void setPowerMenuEnabled(Context c, boolean v) {
-        sp(c).edit().putBoolean("power_menu_on", v).apply();
+    public static void setShutdownEnabled(Context c, boolean v) {
+        sp(c).edit().putBoolean("shutdown_on", v).apply();
+    }
+
+    public static boolean isRestartEnabled(Context c) {
+        return sp(c).getBoolean("restart_on", sp(c).getBoolean("power_menu_on", false));
+    }
+
+    public static void setRestartEnabled(Context c, boolean v) {
+        sp(c).edit().putBoolean("restart_on", v).apply();
     }
 
     public static int getVolumeZone(Context c) {

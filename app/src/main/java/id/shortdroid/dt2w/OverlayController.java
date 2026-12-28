@@ -28,11 +28,13 @@ public final class OverlayController {
 
     private static final int BTN_SLEEP = 0;
     private static final int BTN_VOL = 1;
-    private static final int BTN_POWER_MENU = 2;
+    private static final int BTN_SHUTDOWN = 2;
+    private static final int BTN_RESTART = 3;
 
     private View sleepView;
     private View volView;
-    private View powerMenuView;
+    private View shutdownView;
+    private View restartView;
 
     public OverlayController(Context context, int type) {
         ctx = context;
@@ -43,25 +45,26 @@ public final class OverlayController {
         maxDistSq = maxDist * maxDist;
     }
 
-    public void refresh(boolean enabled, Runnable onSleep, Runnable onVolume, Runnable onPowerMenu) {
+    public void refresh(boolean enabled, Runnable onSleep, Runnable onVolume, Runnable onShutdown, Runnable onRestart) {
         removeAll();
         if (!enabled || wm == null) return;
 
         boolean sleepOn = Prefs.isSleepEnabled(ctx);
         boolean volOn = Prefs.isVolumeEnabled(ctx);
-        boolean powerMenuOn = Prefs.isPowerMenuEnabled(ctx);
+        boolean shutdownOn = Prefs.isShutdownEnabled(ctx);
+        boolean restartOn = Prefs.isRestartEnabled(ctx);
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
         int size = dp(44);
 
         if (Prefs.isButtonMode(ctx)) {
             if (sleepOn) {
                 int defX = dp(10);
-                int defY = (int) (dm.heightPixels * 0.42f);
+                int defY = (int) (dm.heightPixels * 0.40f);
                 sleepView = addFloatingButton(BTN_SLEEP, "sx", "sy", defX, defY, size, onSleep);
             }
             if (volOn) {
                 int defX = dm.widthPixels - size - dp(10);
-                int defY = (int) (dm.heightPixels * 0.42f);
+                int defY = (int) (dm.heightPixels * 0.40f);
                 volView = addFloatingButton(BTN_VOL, "vx", "vy", defX, defY, size, onVolume);
             }
         } else {
@@ -75,17 +78,23 @@ public final class OverlayController {
             }
         }
 
-        if (powerMenuOn && onPowerMenu != null) {
+        if (shutdownOn && onShutdown != null) {
             int defX = dp(10);
-            int defY = (int) (dm.heightPixels * 0.56f);
-            powerMenuView = addFloatingButton(BTN_POWER_MENU, "px", "py", defX, defY, size, onPowerMenu);
+            int defY = (int) (dm.heightPixels * 0.54f);
+            shutdownView = addFloatingButton(BTN_SHUTDOWN, "dx", "dy", defX, defY, size, onShutdown);
+        }
+        if (restartOn && onRestart != null) {
+            int defX = dm.widthPixels - size - dp(10);
+            int defY = (int) (dm.heightPixels * 0.54f);
+            restartView = addFloatingButton(BTN_RESTART, "rx", "ry", defX, defY, size, onRestart);
         }
     }
 
     public void removeAll() {
         sleepView = removeOne(sleepView);
         volView = removeOne(volView);
-        powerMenuView = removeOne(powerMenuView);
+        shutdownView = removeOne(shutdownView);
+        restartView = removeOne(restartView);
     }
 
     private View addEdgeStrip(int zone, Runnable onDoubleTap) {
@@ -245,7 +254,9 @@ public final class OverlayController {
             float cx = getWidth() * 0.5f;
             float cy = getHeight() * 0.5f;
             float r = Math.min(cx, cy) - 2f * d;
-            int accent = btnType == BTN_SLEEP ? 0xFF38BDF8 : (btnType == BTN_VOL ? 0xFF34D399 : 0xFFF59E0B);
+            int accent = btnType == BTN_SLEEP ? 0xFF38BDF8
+                    : (btnType == BTN_VOL ? 0xFF34D399
+                    : (btnType == BTN_SHUTDOWN ? 0xFFEF4444 : 0xFFF59E0B));
 
             // Glass circle background
             p.setStyle(Paint.Style.FILL);
@@ -262,14 +273,17 @@ public final class OverlayController {
             p.setStrokeWidth(2.2f * d);
             p.setColor(0xFFF8FAFC);
 
-            if (btnType == BTN_SLEEP) {
+            if (btnType == BTN_SLEEP || btnType == BTN_SHUTDOWN) {
                 float ir = r * 0.38f;
                 arc.set(cx - ir, cy - ir, cx + ir, cy + ir);
                 c.drawArc(arc, -55f, 290f, false, p);
+                if (btnType == BTN_SHUTDOWN) {
+                    p.setColor(accent);
+                }
                 c.drawLine(cx, cy - ir * 1.15f, cx, cy - ir * 0.1f, p);
-            } else if (btnType == BTN_POWER_MENU) {
-                // Restart circular arrow + center power dot
-                float ir = r * 0.40f;
+            } else if (btnType == BTN_RESTART) {
+                // Restart circular arrow + center dot
+                float ir = r * 0.39f;
                 arc.set(cx - ir, cy - ir, cx + ir, cy + ir);
                 c.drawArc(arc, -40f, 275f, false, p);
                 float ax = cx + (float) (ir * Math.cos(Math.toRadians(-40.0)));
@@ -278,7 +292,7 @@ public final class OverlayController {
                 c.drawLine(ax, ay, ax - 0.5f * d, ay - 4.0f * d, p);
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(accent);
-                c.drawCircle(cx, cy, 2.8f * d, p);
+                c.drawCircle(cx, cy, 2.5f * d, p);
             } else {
                 // Speaker icon + sound wave
                 float s = r * 0.36f;

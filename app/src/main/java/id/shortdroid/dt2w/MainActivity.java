@@ -22,6 +22,9 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.LinearLayout;
@@ -57,10 +60,13 @@ public class MainActivity extends Activity {
     private TextView tvBtnHint;
     private Switch swSleep;
     private Switch swVol;
-    private Switch swPowerMenu;
+    private Switch swShutdown;
+    private Switch swRestart;
     private Switch swWake;
     private Switch swPocket;
-    private TextView btnPowerDialog;
+    private LinearLayout powerQuickRow;
+    private TextView btnShutdownNow;
+    private TextView btnRestartNow;
     private LinearLayout zoneRow;
     private LinearLayout volRow;
     private LinearLayout modeRow;
@@ -71,7 +77,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
         buildUi();
+        applyFullscreen();
         syncService();
         checkUpdates(true);
     }
@@ -79,8 +92,39 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applyFullscreen();
         syncService();
         refreshState();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyFullscreen();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyFullscreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowInsetsController ctrl = getWindow().getInsetsController();
+            if (ctrl != null) {
+                ctrl.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                ctrl.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            );
+        }
     }
 
     private void buildUi() {
@@ -91,7 +135,7 @@ public class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(20), dp(16), dp(28));
+        root.setPadding(dp(16), dp(28), dp(16), dp(32));
         LayoutTransition lt = new LayoutTransition();
         lt.enableTransitionType(LayoutTransition.CHANGING);
         lt.setDuration(240);
@@ -259,8 +303,8 @@ public class MainActivity extends Activity {
 
         tvBtnHint = new TextView(this);
         tvBtnHint.setText(Prefs.t(
-                "Tombol khusus muncul melayang di layar (Biru = Matikan Layar, Hijau = Volume, Oranye = Power & Restart). Ketuk 1x untuk memicu, atau tahan & geser untuk memindahkan posisi.",
-                "Floating buttons appear on screen (Blue = Screen Off, Green = Volume, Amber = Power & Restart). Tap once to trigger, or drag anywhere to reposition."
+                "Tombol khusus muncul melayang di layar (Biru = Matikan Layar, Hijau = Volume, Merah = Shutdown, Oranye = Restart). Ketuk 1x untuk memicu, atau tahan & geser untuk memindahkan posisi.",
+                "Floating buttons appear on screen (Blue = Screen Off, Green = Volume, Red = Shutdown, Amber = Restart). Tap once to trigger, or drag anywhere to reposition."
         ));
         tvBtnHint.setTextColor(0xFF94A3B8);
         tvBtnHint.setTextSize(12);
@@ -294,36 +338,55 @@ public class MainActivity extends Activity {
 
         zoneCard.addView(divider());
 
-        swPowerMenu = switchRow(zoneCard,
-                Prefs.t("Tombol Power & Restart", "Power & Restart Button"),
-                Prefs.t("Tombol melayang untuk menu Daya / Restart (butuh Aksesibilitas)", "Floating button for Power Off / Restart menu (needs Accessibility)"));
-        swPowerMenu.setOnCheckedChangeListener((b, c) -> {
+        swShutdown = switchRow(zoneCard,
+                Prefs.t("Tombol Shutdown (Opsional)", "Shutdown Button (Optional)"),
+                Prefs.t("Tampilkan tombol Merah melayang & pintasan Matikan Daya", "Show floating Red button & Power Off shortcut"));
+        swShutdown.setOnCheckedChangeListener((b, c) -> {
             if (updating) return;
-            Prefs.setPowerMenuEnabled(this, c);
+            Prefs.setShutdownEnabled(this, c);
             if (c && !TapAccessibilityService.isRunning()) {
                 Toast.makeText(this, Prefs.t(
-                        "Aktifkan Layanan Aksesibilitas agar menu Power & Restart bisa dibuka",
-                        "Enable Accessibility Service to open the Power & Restart menu"
+                        "Aktifkan Aksesibilitas agar tombol Shutdown bisa membuka menu daya",
+                        "Enable Accessibility so Shutdown can open the power menu"
                 ), Toast.LENGTH_LONG).show();
             }
             syncService();
             refreshState();
         });
 
-        btnPowerDialog = actionBtn(
-                Prefs.t("Buka Menu Power & Restart", "Open Power & Restart Menu"),
-                false,
-                () -> {
-                    if (!TapAccessibilityService.openPowerMenu()) {
-                        Toast.makeText(this, Prefs.t(
-                                "Aktifkan Aksesibilitas Ketuk2x terlebih dahulu",
-                                "Enable Ketuk2x Accessibility first"
-                        ), Toast.LENGTH_LONG).show();
-                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                    }
-                }
-        );
-        zoneCard.addView(btnPowerDialog);
+        swRestart = switchRow(zoneCard,
+                Prefs.t("Tombol Restart (Opsional)", "Restart Button (Optional)"),
+                Prefs.t("Tampilkan tombol Oranye melayang & pintasan Mulai Ulang", "Show floating Amber button & Restart shortcut"));
+        swRestart.setOnCheckedChangeListener((b, c) -> {
+            if (updating) return;
+            Prefs.setRestartEnabled(this, c);
+            if (c && !TapAccessibilityService.isRunning()) {
+                Toast.makeText(this, Prefs.t(
+                        "Aktifkan Aksesibilitas agar tombol Restart bisa membuka menu daya",
+                        "Enable Accessibility so Restart can open the power menu"
+                ), Toast.LENGTH_LONG).show();
+            }
+            syncService();
+            refreshState();
+        });
+
+        powerQuickRow = new LinearLayout(this);
+        powerQuickRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams qrlp = new LinearLayout.LayoutParams(-1, -2);
+        qrlp.topMargin = dp(4);
+        powerQuickRow.setLayoutParams(qrlp);
+        zoneCard.addView(powerQuickRow);
+
+        btnShutdownNow = tintedBtn(Prefs.t("⏻ Shutdown", "⏻ Shutdown"), 0xFFEF4444, () -> triggerPowerAction(false));
+        LinearLayout.LayoutParams sblp = new LinearLayout.LayoutParams(0, -2, 1f);
+        sblp.rightMargin = dp(6);
+        btnShutdownNow.setLayoutParams(sblp);
+        powerQuickRow.addView(btnShutdownNow);
+
+        btnRestartNow = tintedBtn(Prefs.t("↻ Restart", "↻ Restart"), 0xFFF59E0B, () -> triggerPowerAction(true));
+        LinearLayout.LayoutParams rblp = new LinearLayout.LayoutParams(0, -2, 1f);
+        btnRestartNow.setLayoutParams(rblp);
+        powerQuickRow.addView(btnRestartNow);
 
         // 4. Wake Card (Sensor / Black Screen only)
         LinearLayout wakeCard = card();
@@ -405,9 +468,25 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void triggerPowerAction(boolean isRestart) {
+        if (TapAccessibilityService.openPowerMenu()) {
+            Toast.makeText(this, isRestart
+                    ? Prefs.t("Pilih 'Mulai Ulang' / 'Restart' pada menu", "Tap 'Restart' in the system menu")
+                    : Prefs.t("Pilih 'Matikan Daya' / 'Power Off' pada menu", "Tap 'Power Off' in the system menu"),
+                    Toast.LENGTH_SHORT).show();
+        } else {
+            Toast.makeText(this, Prefs.t(
+                    "Aktifkan Aksesibilitas Ketuk2x terlebih dahulu",
+                    "Enable Ketuk2x Accessibility first"
+            ), Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        }
+    }
+
     private void syncService() {
         boolean needFloating = !Prefs.isAccMode(this)
-                && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this) || Prefs.isPowerMenuEnabled(this));
+                && (Prefs.isSleepEnabled(this) || Prefs.isVolumeEnabled(this)
+                || Prefs.isShutdownEnabled(this) || Prefs.isRestartEnabled(this));
         boolean needWake = Prefs.isWakeEnabled(this) && !Prefs.isSoftOffMode(this);
         if (needFloating || needWake) {
             if (!WakeSensorService.isRunning()) {
@@ -478,13 +557,20 @@ public class MainActivity extends Activity {
             btnAdmin.setVisibility((adminOk || softOff) ? View.GONE : View.VISIBLE);
         }
 
+        boolean shutdownOn = Prefs.isShutdownEnabled(this);
+        boolean restartOn = Prefs.isRestartEnabled(this);
         updating = true;
         swSleep.setChecked(Prefs.isSleepEnabled(this));
         swVol.setChecked(Prefs.isVolumeEnabled(this));
-        swPowerMenu.setChecked(Prefs.isPowerMenuEnabled(this));
+        swShutdown.setChecked(shutdownOn);
+        swRestart.setChecked(restartOn);
         swWake.setChecked(Prefs.isWakeEnabled(this));
         swPocket.setChecked(Prefs.isPocketGuard(this));
         updating = false;
+
+        btnShutdownNow.setVisibility(shutdownOn ? View.VISIBLE : View.GONE);
+        btnRestartNow.setVisibility(restartOn ? View.VISIBLE : View.GONE);
+        powerQuickRow.setVisibility((shutdownOn || restartOn) ? View.VISIBLE : View.GONE);
 
         rebuildPermModes();
         rebuildTriggerModes();
@@ -778,6 +864,23 @@ public class MainActivity extends Activity {
         tv.setBackground(bg);
 
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        attachBounce(tv, action);
+        return tv;
+    }
+
+    private TextView tintedBtn(String text, int accent, Runnable action) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setGravity(Gravity.CENTER);
+        tv.setTextSize(13);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextColor(accent);
+        tv.setPadding(dp(12), dp(11), dp(12), dp(11));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(12));
+        bg.setColor((accent & 0x00FFFFFF) | 0x22000000);
+        bg.setStroke(dp(1), (accent & 0x00FFFFFF) | 0x88000000);
+        tv.setBackground(bg);
         attachBounce(tv, action);
         return tv;
     }

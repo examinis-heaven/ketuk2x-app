@@ -11,6 +11,7 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
+import android.widget.Toast;
 
 public class TapAccessibilityService extends AccessibilityService {
     private static volatile TapAccessibilityService instance;
@@ -69,10 +70,28 @@ public class TapAccessibilityService extends AccessibilityService {
 
     private void refreshOverlays() {
         if (overlays == null) return;
-        overlays.refresh(Prefs.isAccMode(this), this::triggerSleep, this::showVolumePanel, this::showPowerMenu);
+        overlays.refresh(
+                Prefs.isAccMode(this),
+                this::triggerSleep,
+                this::showVolumePanel,
+                this::showShutdownMenu,
+                this::showRestartMenu
+        );
     }
 
-    private void showPowerMenu() {
+    private void showShutdownMenu() {
+        Toast.makeText(this, Prefs.t(
+                "Pilih 'Matikan Daya' / 'Power Off' pada menu",
+                "Tap 'Power Off' in the system menu"
+        ), Toast.LENGTH_SHORT).show();
+        performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
+    }
+
+    private void showRestartMenu() {
+        Toast.makeText(this, Prefs.t(
+                "Pilih 'Mulai Ulang' / 'Restart' pada menu",
+                "Tap 'Restart' in the system menu"
+        ), Toast.LENGTH_SHORT).show();
         performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
     }
 
